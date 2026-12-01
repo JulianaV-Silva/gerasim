@@ -132,27 +132,33 @@ class MaterialController extends Controller
         }
 
         $material = DB::table('tb_material')->where('id_material', $id)->firstOrFail();
-        $caminhoAbsoluto = Storage::disk('public')->path($material->ds_caminho_arquivo);
+        $idsLote = session("lote_ids_{$id}", [$id]);
+
+        $caminhosArquivos = DB::table('tb_material')
+            ->whereIn('id_material', $idsLote)
+            ->pluck('ds_caminho_arquivo')
+            ->map(fn($caminho) => Storage::disk('public')->path($caminho))
+            ->all();
 
         try {
             $this->simuladoService->salvarTopicosRevisados(
                 idMaterial: $id,
                 topicos: $topicosSelecionados,
                 gerarQuestoes: $request->boolean('gerar_questoes'),
-                caminhoArquivo: $caminhoAbsoluto
+                caminhoArquivo: $caminhosArquivos,
+                idsMateriaisLote: $idsLote
             );
         } catch (Exception $e) {
+            if (DB::table('tb_material')->where('id_material', $id)->value('fl_processamento')) {
+                session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
+            }
+
             return redirect()
                 ->route('materiais.create', ['ambiente' => $material->id_ambiente])
                 ->with('erro', $e->getMessage());
         }
 
-        $idsLote = session()->pull("lote_ids_{$id}", [$id]);
-        session()->forget(["topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
-
-        DB::table('tb_material')
-            ->whereIn('id_material', $idsLote)
-            ->update(['fl_processamento' => true]);
+        session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
 
         if (session()->has('retorno_apos_upload')) {
             $idAmbiente = session()->pull('retorno_apos_upload');

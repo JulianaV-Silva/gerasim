@@ -35,9 +35,9 @@
       <label class="gs-drop d-block" for="up-file" id="up-drop" style="cursor: pointer;">
         <span class="gs-icon-tile mx-auto mb-2"><x-icon name="upload" class="ic-lg" /></span>
         <b class="d-block text-dark" id="up-title">Arraste seus arquivos ou clique para escolher</b>
-        <span class="small" id="up-subtitle">PDF, slides (PPTX) ou anotações (TXT) · até 20 MB por arquivo</span>
+        <span class="small" id="up-subtitle">PDF, texto (TXT) ou imagens (PNG, JPG) · até 20 MB por arquivo</span>
         
-        <input type="file" id="up-file" name="arquivos[]" class="d-none" multiple accept=".pdf,.pptx,.txt,.png,.jpg,.jpeg" required>
+        <input type="file" id="up-file" name="arquivos[]" class="d-none" multiple accept=".pdf,.txt,.png,.jpg,.jpeg" required>
         
         {{-- Lista visual dos arquivos selecionados --}}
         <div id="up-file-list" class="mt-3 d-flex flex-column gap-1 text-start"></div>

@@ -1,7 +1,10 @@
 <?php
+
 namespace App\Services;
 
 use Exception;
+use Illuminate\Support\Facades\Log;
+
 
 class ApiService {
     private string $apiKey;
@@ -14,45 +17,55 @@ class ApiService {
     ];
 
     public function __construct() {
-        $this->apiKey = config('services.gemini_key');
+        $this->apiKey = config('services.gemini_key') ?? '';
     }
 
-    private function enviarRequisicao(string $caminhoArquivo, string $prompt, array $responseSchema): array {
-        set_time_limit(300); // Impede o Apache/XAMPP de cortar o script aos 30 segundos
+    private function enviarRequisicao(string|array $caminhosArquivos, string $prompt, array $responseSchema): array {
+    set_time_limit(300); // Impede o Apache/XAMPP de cortar o script aos 30 segundos
 
-        if (empty($this->apiKey)) {
-            throw new Exception("Chave GEMINI_API_KEY não configurada no arquivo .env.");
-        }
+    if (empty($this->apiKey)) {
+        throw new Exception("Chave GEMINI_API_KEY não configurada no arquivo .env.");
+    }
 
+    $listaCaminhos = is_array($caminhosArquivos) ? $caminhosArquivos : [$caminhosArquivos];
+    $parts = [];
+
+    foreach ($listaCaminhos as $caminhoArquivo) {
         if (!file_exists($caminhoArquivo)) {
             throw new Exception("Arquivo não encontrado: " . $caminhoArquivo);
         }
 
-        $arquivoBase64 = base64_encode(file_get_contents($caminhoArquivo));
-        $mimeType = mime_content_type($caminhoArquivo);
-
-        $payload = [
-            "contents" => [
-                [
-                    "parts" => [
-                        [
-                            "inline_data" => [
-                                "mime_type" => $mimeType,
-                                "data" => $arquivoBase64
-                            ]
-                        ],
-                        [
-                            "text" => $prompt
-                        ]
-                    ]
-                ]
-            ],
-            "generationConfig" => [
-                "responseMimeType" => "application/json",
-                "responseSchema" => $responseSchema,
-                "temperature" => 0.3
+        $parts[] = [
+            "inline_data" => [
+                "mime_type" => mime_content_type($caminhoArquivo),
+                "data" => base64_encode(file_get_contents($caminhoArquivo))
             ]
         ];
+    }
+
+    if (empty($parts)) {
+        throw new Exception("Nenhum arquivo válido encontrado para envio à IA.");
+    }
+
+    $parts[] = [
+        "text" => $prompt
+    ];
+
+    $payload = [
+     "contents" => [
+         [
+             "parts" => $parts
+         ]
+     ],
+     "generationConfig" => [
+         "responseMimeType" => "application/json",
+         "responseSchema" => $responseSchema,
+         "thinkingConfig" => [
+             "thinkingLevel" => "low"
+         ]
+     ]
+    ];
+    
 
         $ultimoErro = '';
 
@@ -81,19 +94,45 @@ class ApiService {
             $dadosApi = json_decode($response, true);
 
             // Se deu sucesso (200), processa e retorna imediatamente
-            if ($httpCode === 200) {
-                $textoJson = $dadosApi['candidates'][0]['content']['parts'][0]['text'] ?? null;
-                if (!$textoJson) {
-                    throw new Exception("A IA não retornou conteúdo válido.");
-                }
+            // Se deu sucesso (200), processa e retorna imediatamente
+         if ($httpCode === 200) {
+             $candidate = $dadosApi['candidates'][0] ?? null;
+             $finishReason = $candidate['finishReason'] ?? 'DESCONHECIDO';
+             $partsResposta = $candidate['content']['parts'] ?? [];
 
-                $resultadoFinal = json_decode($textoJson, true);
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    throw new Exception("Falha ao decodificar o JSON da IA: " . json_last_error_msg());
-                }
+             $textoJson = null;
+             foreach ($partsResposta as $part) {
+                 if (empty($part['thought']) && isset($part['text'])) {
+                     $textoJson = $part['text'];
+                 }
+             }
 
-                return $resultadoFinal;
-            }
+             if (!$textoJson) {
+                 Log::error('Resposta vazia da IA', ['dadosApi' => $dadosApi]);
+                 throw new Exception("A IA não retornou conteúdo válido (motivo: {$finishReason}).");
+             }
+
+             $textoLimpo = trim($textoJson);
+             $textoLimpo = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $textoLimpo);
+
+             $resultadoFinal = json_decode($textoLimpo, true);
+             if (json_last_error() !== JSON_ERROR_NONE) {
+                 Log::error('Falha ao decodificar JSON da IA', [
+                     'modelo' => $modeloAtual,
+                     'finishReason' => $finishReason,
+                     'erro_json' => json_last_error_msg(),
+                     'texto_bruto' => $textoJson,
+                 ]);
+
+                 if ($finishReason === 'MAX_TOKENS') {
+                     throw new Exception("A resposta da IA foi cortada por limite de tamanho (MAX_TOKENS). Tente enviar um arquivo menor.");
+                 }
+
+                 throw new Exception("Falha ao decodificar o JSON da IA: " . json_last_error_msg());
+             }
+
+             return $resultadoFinal;
+         }
 
             $mensagemErro = $dadosApi['error']['message'] ?? 'Erro desconhecido';
             $ultimoErro = "Erro HTTP {$httpCode} ({$modeloAtual}): {$mensagemErro}";
@@ -135,7 +174,7 @@ class ApiService {
     /**
      * RF006: Gera questões alinhadas às tabelas tb_questoes e tb_alternativas
      */
-    public function gerarQuestoes(string $caminhoArquivo, array $topicosEscolhidos, int $qtdQuestoes): array {
+    public function gerarQuestoes(string|array $caminhosArquivos, array $topicosEscolhidos, int $qtdQuestoes): array {
         $listaTopicos = implode(", ", $topicosEscolhidos);
 
         $prompt = "Com base exclusivamente no material anexo, gere {$qtdQuestoes} questões de múltipla escolha cobrindo os seguintes tópicos: [{$listaTopicos}]. " .
@@ -170,6 +209,6 @@ class ApiService {
             ]
         ];
 
-        return $this->enviarRequisicao($caminhoArquivo, $prompt, $schema);
+        return $this->enviarRequisicao($caminhosArquivos, $prompt, $schema);
     }
 }

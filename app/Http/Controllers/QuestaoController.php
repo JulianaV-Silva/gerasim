@@ -31,11 +31,6 @@ class QuestaoController extends Controller
             $query->where('tb_questoes.id_topico', $request->input('topico'));
         }
 
-        if ($request->input('origem') === 'ia') {
-            $query->whereNotNull('tb_questoes.id_simulado');
-        } elseif ($request->input('origem') === 'manual') {
-            $query->whereNull('tb_questoes.id_simulado');
-        }
 
         $questoes = $query
             ->orderByDesc('tb_questoes.id_questao')

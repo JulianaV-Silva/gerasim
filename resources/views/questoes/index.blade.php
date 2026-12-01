@@ -13,7 +13,7 @@
 
 <form method="GET" action="{{ route('questoes.index') }}" class="gs-card mb-3">
   <div class="row g-2 align-items-end">
-    <div class="col-md-4">
+    <div class="col-md-6">
       <label class="form-label" for="qb-search">Buscar</label>
       <div class="gs-input-icon">
         <x-icon name="search" />
@@ -42,15 +42,6 @@
             {{ $top->nm_topico }}
           </option>
         @endforeach
-      </select>
-    </div>
-
-    <div class="col-md-2">
-      <label class="form-label" for="qb-orig">Origem</label>
-      <select id="qb-orig" name="origem" class="form-select" onchange="this.form.submit()">
-        <option value="" @selected(!request('origem'))>Todas</option>
-        <option value="ia" @selected(request('origem') === 'ia')>Gerada pela IA</option>
-        <option value="manual" @selected(request('origem') === 'manual')>Criada por mim</option>
       </select>
     </div>
   </div>

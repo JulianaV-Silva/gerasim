@@ -19,7 +19,8 @@ class SimuladoService
         int $idMaterial,
         array $topicos,
         bool $gerarQuestoes = false,
-        ?string $caminhoArquivo = null
+        string|array|null $caminhoArquivo = null,
+        array $idsMateriaisLote = []
     ): void {
         $idsTopicosSalvos = [];
 
@@ -46,8 +47,9 @@ class SimuladoService
                 $idsTopicosSalvos[] = $idTopico;
             }
 
+            $idsParaMarcar = !empty($idsMateriaisLote) ? $idsMateriaisLote : [$idMaterial];
             DB::table('tb_material')
-                ->where('id_material', $idMaterial)
+                ->whereIn('id_material', $idsParaMarcar)
                 ->update(['fl_processamento' => true]);
         });
 
@@ -73,7 +75,7 @@ class SimuladoService
         int $idAmbiente,
         string $nmSimulado,
         array $idsTopicos,
-        string $caminhoArquivo,
+        string|array $caminhoArquivo,
         int $qtdQuestoes
     ): int {
         $registrosTopicos = DB::table('tb_topico')
@@ -154,21 +156,18 @@ class SimuladoService
                     'nu_peso' => $qExistente->nu_peso,
                 ]);
 
+                // correção de suposto bug 
                 $alternativasOriginais = DB::table('tb_alternativas')
-                    ->where('id_questao', $qExistente->id_questao)
-                    ->get();
-
-                $alternativas = $questao['alternativas']; 
-
-                // Embaralha a ordem das 4 alternativas mantendo o vínculo de qual é a correta
-                shuffle($alternativas);
+                 ->where('id_questao', $qExistente->id_questao)
+                 ->get()
+                 ->shuffle();
 
                 foreach ($alternativasOriginais as $altOrig) {
-                    DB::table('tb_alternativas')->insert([
-                        'id_questao' => $novoIdQuestao,
-                        'ds_alternativa' => $altOrig->ds_alternativa,
-                        'fl_correta' => (bool) $altOrig->fl_correta,
-                    ]);
+                 DB::table('tb_alternativas')->insert([
+                     'id_questao'     => $novoIdQuestao,
+                     'ds_alternativa' => $altOrig->ds_alternativa,
+                     'fl_correta'     => (bool) $altOrig->fl_correta,
+                 ]);
                 }
             }
 
