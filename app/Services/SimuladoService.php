@@ -158,11 +158,6 @@ class SimuladoService
                     ->where('id_questao', $qExistente->id_questao)
                     ->get();
 
-                $alternativas = $questao['alternativas']; 
-
-                // Embaralha a ordem das 4 alternativas mantendo o vínculo de qual é a correta
-                shuffle($alternativas);
-
                 foreach ($alternativasOriginais as $altOrig) {
                     DB::table('tb_alternativas')->insert([
                         'id_questao' => $novoIdQuestao,

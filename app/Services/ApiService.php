@@ -4,7 +4,7 @@ namespace App\Services;
 use Exception;
 
 class ApiService {
-    private string $apiKey;
+    private ?string $apiKey;
     // Lista de modelos em ordem de preferência (se o primeiro der 503, tenta o próximo)
     private array $modelos = [
         'gemini-3.8-flash',

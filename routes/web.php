@@ -1,10 +1,11 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AmbienteController;
 use App\Http\Controllers\MaterialController;
-use App\Http\Controllers\SimuladoController;
 use App\Http\Controllers\QuestaoController;
+use App\Http\Controllers\SimuladoController;
+use App\Http\Controllers\TentativaController;
+use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'home')->name('home');
 
@@ -30,10 +31,15 @@ Route::post('/materiais/{id}/topicos', [MaterialController::class, 'salvarTopico
 
 Route::get('/questoes', [QuestaoController::class, 'index'])->name('questoes.index');
 
+Route::get('/simulados', [SimuladoController::class, 'index'])->name('simulados.index');
 Route::get('/simulados/criar', [SimuladoController::class, 'create'])->name('simulados.create');
 Route::post('/simulados', [SimuladoController::class, 'store'])->name('simulados.store');
+Route::get('/simulados/{id}/editar', [SimuladoController::class, 'edit'])->name('simulados.edit');
+Route::put('/simulados/{id}', [SimuladoController::class, 'update'])->name('simulados.update');
+Route::delete('/simulados/{id}', [SimuladoController::class, 'destroy'])->name('simulados.destroy');
 Route::get('/simulados/{id}/resolver', [SimuladoController::class, 'resolver'])->name('simulados.resolver');
+Route::post('/simulados/{id}/finalizar', [TentativaController::class, 'finalizar'])->name('simulados.finalizar');
 
-Route::view('/tentativas/exemplo/resultado', 'tentativas.resultado')->name('tentativas.resultado');
+Route::get('/tentativas/{id}/resultado', [TentativaController::class, 'resultado'])->name('tentativas.resultado');
 Route::view('/tentativas/exemplo', 'tentativas.show')->name('tentativas.show');
-Route::view('/historico', 'tentativas.index')->name('tentativas.index');
+Route::get('/historico', [TentativaController::class, 'index'])->name('tentativas.index');

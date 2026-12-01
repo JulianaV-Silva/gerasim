@@ -45,29 +45,42 @@
      Faltando questões, só a diferença vai para a IA (a regra real fica no backend). */
   const simTopicsBox = $('#sim-topics');
   if (simTopicsBox) {
-    const distVals = { 'Triggers': 5, 'Estrutura de Dados': 3, 'Funções': 2 };
-    const simTopics = () => $$('#sim-topics input:checked').map(i => ({ name: i.value, bank: +i.dataset.bank }));
+    const distVals = {};
+    const simTopics = () => $$('#sim-topics input:checked').map(i => ({
+      id: i.value,
+      name: i.dataset.topic,
+      bank: +i.dataset.bank
+    }));
     const renderDist = () => {
       const custom = $('#sim-custom').checked, box = $('#sim-dist');
+      const topics = simTopics();
+      const total = Math.max(0, +$('#sim-total').value || 0);
+      const base = topics.length ? Math.floor(total / topics.length) : 0;
+      let remainder = topics.length ? total - base * topics.length : 0;
+
+      topics.forEach(t => {
+        distVals[t.id] = base + (remainder-- > 0 ? 1 : 0);
+      });
+
       box.hidden = !custom;
-      box.innerHTML = simTopics().map(t => {
-        const id = 'dist-' + t.name.replace(/\W+/g, '-');
+      box.innerHTML = topics.map(t => {
+        const id = 'dist-' + t.id;
         return `<div class="d-flex align-items-center gap-3 p-2 px-3 rounded-4" style="background:#fafaff">
           <label class="flex-grow-1 fw-semibold text-dark" for="${id}">${t.name}<span class="d-block small fw-normal text-muted-gs">${t.bank} no banco</span></label>
-          <input id="${id}" name="distribuicao[${t.name}]" data-topic="${t.name}" type="number" min="0" max="50" class="form-control tnum text-center" style="width:5.5rem" value="${distVals[t.name] ?? 0}"></div>`;
+          <input id="${id}" name="distribuicao[${t.id}]" data-topic="${t.id}" type="number" min="0" max="50" class="form-control tnum text-center" style="width:5.5rem" value="${distVals[t.id]}"></div>`;
       }).join('');
       calc();
     };
     const calc = () => {
       const total = Math.max(0, +$('#sim-total').value || 0), custom = $('#sim-custom').checked, topics = simTopics();
       const alloc = {};
-      if (custom) topics.forEach(t => { alloc[t.name] = +(distVals[t.name] ?? 0); });
+      if (custom) topics.forEach(t => { alloc[t.id] = +(distVals[t.id] ?? 0); });
       else if (topics.length) {
         const base = Math.floor(total / topics.length); let rest = total - base * topics.length;
-        topics.forEach(t => { alloc[t.name] = base + (rest-- > 0 ? 1 : 0); });
+        topics.forEach(t => { alloc[t.id] = base + (rest-- > 0 ? 1 : 0); });
       }
       let reuse = 0, fresh = 0, sum = 0;
-      topics.forEach(t => { const n = alloc[t.name] || 0; sum += n; const r = Math.min(n, t.bank); reuse += r; fresh += n - r; });
+      topics.forEach(t => { const n = alloc[t.id] || 0; sum += n; const r = Math.min(n, t.bank); reuse += r; fresh += n - r; });
       $('#sum-reuse').textContent = reuse;
       $('#sum-new').textContent = fresh;
       $('#sum-bar').style.width = (sum ? reuse / sum * 100 : 0) + '%';
@@ -83,7 +96,7 @@
     };
     simTopicsBox.addEventListener('change', renderDist);
     $('#sim-custom').addEventListener('change', renderDist);
-    $('#sim-total').addEventListener('input', calc);
+    $('#sim-total').addEventListener('input', renderDist);
     $('#sim-dist').addEventListener('input', e => { if (e.target.dataset.topic) { distVals[e.target.dataset.topic] = +e.target.value || 0; calc(); } });
     renderDist();
   }
@@ -94,19 +107,8 @@
      Formato: [{ t: 'Tópico', q: 'Enunciado', a: ['Alt A', ...] }] */
   const examEl = $('#exam');
   if (examEl) {
-    const QUESTIONS = window.GERASIM_QUESTOES || [
-      { t: 'Triggers', q: 'Qual comando é utilizado para criar uma trigger no PostgreSQL?', a: ['CREATE TRIGGER', 'ADD TRIGGER', 'NEW TRIGGER', 'MAKE TRIGGER'] },
-      { t: 'Triggers', q: 'Em uma trigger BEFORE UPDATE, qual variável contém os valores da linha depois da alteração?', a: ['OLD', 'NEW', 'CURRENT', 'ROW'] },
-      { t: 'Triggers', q: 'Uma trigger declarada com FOR EACH ROW é disparada:', a: ['Uma única vez por comando SQL', 'Uma vez para cada linha afetada', 'Apenas quando a tabela está vazia', 'Somente em comandos SELECT'] },
-      { t: 'Triggers', q: 'Qual é o tipo de retorno de uma função chamada por uma trigger?', a: ['RETURNS VOID', 'RETURNS RECORD', 'RETURNS TRIGGER', 'RETURNS TABLE'] },
-      { t: 'Triggers', q: 'Em uma trigger AFTER DELETE, qual registro está disponível com os dados removidos?', a: ['NEW', 'OLD', 'DELETED', 'LAST'] },
-      { t: 'Estrutura de Dados', q: 'Em uma pilha, qual elemento é removido primeiro?', a: ['O primeiro inserido', 'O último inserido', 'O menor elemento', 'Um elemento aleatório'] },
-      { t: 'Estrutura de Dados', q: 'Qual a complexidade da busca por um valor em uma lista encadeada não ordenada?', a: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'] },
-      { t: 'Estrutura de Dados', q: 'Em uma árvore binária de busca, qual percurso retorna os elementos em ordem crescente?', a: ['Pré-ordem', 'Em ordem (in-order)', 'Pós-ordem', 'Em largura'] },
-      { t: 'Funções', q: 'Em PL/pgSQL, qual bloco declara as variáveis de uma função?', a: ['VAR', 'LET', 'DECLARE', 'DEFINE'] },
-      { t: 'Funções', q: 'Qual opção informa ao PostgreSQL que a função sempre retorna o mesmo resultado para os mesmos argumentos?', a: ['STABLE', 'VOLATILE', 'STRICT', 'IMMUTABLE'] },
-    ];
-    const finishUrl = examEl.dataset.finishUrl;
+    const QUESTIONS = window.GERASIM_QUESTOES || [];
+    if (!QUESTIONS.length) return;
     const exam = { cur: 0, ans: QUESTIONS.map(() => null), flags: new Set() };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -116,8 +118,15 @@
       $('#ex-qtitle').textContent = `Questão ${exam.cur + 1}`;
       $('#ex-qtopic').textContent = q.t;
       $('#ex-qtext').textContent = q.q;
-      $('#ex-alts').innerHTML = q.a.map((t, i) =>
-        `<button type="button" role="radio" aria-checked="${exam.ans[exam.cur] === i}" class="gs-alt ${exam.ans[exam.cur] === i ? 'selected' : ''}" data-i="${i}"><span class="letter">${LETTERS[i]}</span>${esc(t)}</button>`).join('');
+      $('#ex-alts').innerHTML = q.a.map((alternative, i) => {
+        const text = typeof alternative === 'string' ? alternative : alternative.text;
+        return `<button type="button" role="radio" aria-checked="${exam.ans[exam.cur] === i}" class="gs-alt ${exam.ans[exam.cur] === i ? 'selected' : ''}" data-i="${i}"><span class="letter">${LETTERS[i]}</span>${esc(text)}</button>`;
+      }).join('');
+      $('#exam-answers').innerHTML = QUESTIONS.map((question, i) => {
+        const answerIndex = exam.ans[i];
+        if (answerIndex === null) return '';
+        return `<input type="hidden" name="answers[${question.id}]" value="${question.a[answerIndex].id}">`;
+      }).join('');
       $('#ex-steps').innerHTML = QUESTIONS.map((_, i) => `<span class="${i === exam.cur ? 'cur' : exam.ans[i] != null ? 'done' : ''}"></span>`).join('');
       $('#ex-grid').innerHTML = QUESTIONS.map((_, i) =>
         `<button type="button" data-i="${i}" aria-label="Questão ${i + 1}" class="${i === exam.cur ? 'current' : exam.ans[i] != null ? 'answered' : ''} ${exam.flags.has(i) ? 'flag' : ''}">${i + 1}</button>`).join('');
@@ -135,7 +144,7 @@
       finishBox.innerHTML = `<div class="gs-card">
         <div class="fw-semibold text-dark mb-1">Finalizar simulado?</div>
         <div class="small text-muted-gs mb-3">${blank ? `Você deixou <b class="text-dark">${blank} ${blank === 1 ? 'questão' : 'questões'}</b> em branco. Elas contam como erro.` : 'Todas as questões foram respondidas.'}</div>
-        <div class="d-flex gap-2"><button class="btn btn-gs-ghost btn-sm flex-fill" id="ex-cancel">Voltar</button><a href="${finishUrl}" class="btn btn-gs btn-sm flex-fill">Finalizar</a></div></div>`;
+        <div class="d-flex gap-2"><button type="button" class="btn btn-gs-ghost btn-sm flex-fill" id="ex-cancel">Voltar</button><button type="submit" class="btn btn-gs btn-sm flex-fill">Finalizar</button></div></div>`;
       $('#ex-cancel').addEventListener('click', finishButton);
     };
     $('#ex-alts').addEventListener('click', e => { const b = e.target.closest('.gs-alt'); if (!b) return; exam.ans[exam.cur] = +b.dataset.i; render(); });
@@ -145,7 +154,7 @@
     $('#ex-flag').addEventListener('click', () => { exam.flags.has(exam.cur) ? exam.flags.delete(exam.cur) : exam.flags.add(exam.cur); render(); });
     $('#ex-finish').addEventListener('click', askFinish);
 
-    let secs = 0;
+    let secs = Math.max(0, Math.floor(Date.now() / 1000 - Number(examEl.dataset.startedAt)));
     const timer = $('#ex-timer');
     setInterval(() => { secs++; timer.textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0'); }, 1000);
     render();

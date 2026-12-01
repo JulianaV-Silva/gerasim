@@ -5,7 +5,7 @@
 @section('content')
 <div class="gs-page-head">
   <div><div class="gs-eyebrow"><a href="{{ route('tentativas.index') }}">Histórico</a> / 20/11/2026</div><h1 class="gs-page-title">Revisão da Prova 1</h1></div>
-  <a href="{{ route('simulados.resolver') }}" class="btn btn-gs"><x-icon name="refresh" />Refazer simulado</a>
+  <a href="{{ route('simulados.index') }}" class="btn btn-gs"><x-icon name="refresh" />Refazer simulado</a>
 </div>
 <div class="row g-3">
   <div class="col-lg-4 order-lg-2">

@@ -4,13 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Questao extends Model
 {
     protected $table = 'tb_questoes';
+
     protected $primaryKey = 'id_questao';
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -38,6 +40,6 @@ class Questao extends Model
     public function tentativas(): BelongsToMany
     {
         return $this->belongsToMany(Tentativa::class, 'tb_tentativa_questao', 'id_questao', 'id_tentativa')
-            ->withPivot('bl_resposta');
+            ->withPivot('bl_resposta', 'id_alternativa');
     }
 }
