@@ -26,25 +26,25 @@
           <div class="gs-icon-tile t-soft"><x-icon name="clipboard" /></div>
           <div class="flex-grow-1 min-w-0"><div class="fw-semibold text-dark">Revisão da Prova 1</div><div class="small text-muted-gs">10 questões · Triggers, Estrutura de Dados, Funções</div></div>
           <div class="text-end d-none d-sm-block"><div class="gs-score">8/10</div><div class="small text-muted-gs">20/11</div></div>
-          <a href="{{ route('simulados.resolver') }}" class="btn btn-gs-outline btn-sm">Refazer</a>
+          <a href="{{ route('simulados.index') }}" class="btn btn-gs-outline btn-sm">Refazer</a>
         </div>
         <div class="d-flex align-items-center gap-3 p-3 rounded-4" style="background:#fafaff">
           <div class="gs-icon-tile t-soft"><x-icon name="clipboard" /></div>
           <div class="flex-grow-1 min-w-0"><div class="fw-semibold text-dark">Banco de Dados — Triggers</div><div class="small text-muted-gs">10 questões · Triggers</div></div>
           <div class="text-end d-none d-sm-block"><div class="gs-score">7/10</div><div class="small text-muted-gs">18/11</div></div>
-          <a href="{{ route('simulados.resolver') }}" class="btn btn-gs-outline btn-sm">Refazer</a>
+          <a href="{{ route('simulados.index') }}" class="btn btn-gs-outline btn-sm">Refazer</a>
         </div>
         <div class="d-flex align-items-center gap-3 p-3 rounded-4" style="background:#fafaff">
           <div class="gs-icon-tile t-soft"><x-icon name="clipboard" /></div>
           <div class="flex-grow-1 min-w-0"><div class="fw-semibold text-dark">Estruturas lineares</div><div class="small text-muted-gs">15 questões · Pilhas e filas, Listas</div></div>
           <div class="text-end d-none d-sm-block"><span class="gs-chip gs-chip-plain">Não iniciado</span></div>
-          <a href="{{ route('simulados.resolver') }}" class="btn btn-gs btn-sm">Iniciar</a>
+          <a href="{{ route('simulados.index') }}" class="btn btn-gs btn-sm">Iniciar</a>
         </div>
         <div class="d-flex align-items-center gap-3 p-3 rounded-4" style="background:#fafaff">
           <div class="gs-icon-tile t-soft"><x-icon name="clipboard" /></div>
           <div class="flex-grow-1 min-w-0"><div class="fw-semibold text-dark">Revisão de Funções</div><div class="small text-muted-gs">8 questões · Funções PostgreSQL</div></div>
           <div class="text-end d-none d-sm-block"><div class="gs-score">5/8</div><div class="small text-muted-gs">08/11</div></div>
-          <a href="{{ route('simulados.resolver') }}" class="btn btn-gs-outline btn-sm">Refazer</a>
+          <a href="{{ route('simulados.index') }}" class="btn btn-gs-outline btn-sm">Refazer</a>
         </div>
       </div>
     </div>

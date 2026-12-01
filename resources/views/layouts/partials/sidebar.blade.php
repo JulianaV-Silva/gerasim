@@ -7,7 +7,7 @@
         <li><a href="{{ route('disciplinas.index') }}" @class(['active' => request()->routeIs('disciplinas.*', 'materiais.*')])><x-icon name="book" />Disciplinas e materiais</a></li>
         <li><a href="{{ route('questoes.index') }}" @class(['active' => request()->routeIs('questoes.*')])><x-icon name="list" />Banco de questões</a></li>
         <li class="gs-nav-label">Prática</li>
-        <li><a href="{{ route('tentativas.index') }}" @class(['active' => request()->routeIs('tentativas.index', 'tentativas.show')])><x-icon name="history" />Histórico</a></li>
+        <li><a href="{{ route('tentativas.index') }}" @class(['active' => request()->routeIs('tentativas.index', 'tentativas.show', 'tentativas.resultado')])><x-icon name="history" />Histórico</a></li>
     </ul>
     <div class="gs-user">
         {{-- Trocar pelos dados de auth()->user() quando a autenticação estiver pronta --}}

@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 class Tentativa extends Model
 {
     protected $table = 'tb_tentativa';
+
     protected $primaryKey = 'id_tentativa';
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -36,6 +38,6 @@ class Tentativa extends Model
     public function questoes(): BelongsToMany
     {
         return $this->belongsToMany(Questao::class, 'tb_tentativa_questao', 'id_tentativa', 'id_questao')
-            ->withPivot('bl_resposta');
+            ->withPivot('bl_resposta', 'id_alternativa');
     }
 }
