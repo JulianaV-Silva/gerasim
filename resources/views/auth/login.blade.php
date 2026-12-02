@@ -35,8 +35,6 @@ Bem-vindo<br>de volta.
   </div>
 
   <button class="btn btn-gs w-100 py-2" type="submit">Entrar</button>
-  <div class="gs-divider">ou</div>
-  <button class="btn btn-google py-2" type="button" disabled title="Em breve">@include('layouts.partials.google-icon') Continuar com sua conta Google</button>
   <p class="text-center mt-4 mb-0 small">Ainda não tem conta? <a href="{{ route('register') }}" class="fw-semibold">Criar conta</a></p>
 </form>
 @endsection
