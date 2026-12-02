@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('title', 'Página não encontrada')
+@section('code', '404')
+@section('heading', 'Conteúdo não encontrado')
+@section('message', 'A página ou o registro que você tentou acessar não existe ou pertence a outra conta.')

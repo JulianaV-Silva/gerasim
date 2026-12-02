@@ -134,7 +134,11 @@ class MaterialController extends Controller
         } catch (Exception $erro) {
             $arquivos->delete(array_column($materiaisNovos, 'ds_caminho_arquivo'));
 
-            return back()->with('erro', 'Não foi possível concluir o envio. '.$erro->getMessage());
+            $mensagem = preg_match('/timed out|timeout|curl error 28|tempo limite/i', $erro->getMessage())
+                ? 'A IA demorou demais para responder, possivelmente pelo tamanho ou complexidade dos arquivos. Tente enviar arquivos menores ou divididos em partes.'
+                : 'Não foi possível concluir o envio. ' . $erro->getMessage();
+
+            return back()->with('erro', $mensagem);
         }
 
         $arquivos->delete($caminhosAntigos);
@@ -221,11 +225,16 @@ class MaterialController extends Controller
                 caminhosArquivos: array_values($caminhosArquivos),
                 idsMateriaisLote: array_keys($caminhosArquivos)
             );
-        } catch (Exception $e) {
+        }   
+        catch (Exception $e) {
+            $mensagem = preg_match('/timed out|timeout|curl error 28|tempo limite/i', $e->getMessage())
+                ? 'Tempo demais para gerar as questões, possivelmente por conta do tamanho dos arquivos enviados. Tente com menos arquivos ou documentos menores.'
+                : $e->getMessage();
+
             return redirect()
                 ->route('materiais.topicos', ['id' => $id])
                 ->withInput($request->only('topicos'))
-                ->with('erro', 'A revisão não foi salva. ' . $e->getMessage());
+                ->with('erro', 'A revisão não foi salva. ' . $mensagem);
         }
 
         session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);

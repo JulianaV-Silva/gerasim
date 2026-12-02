@@ -11,7 +11,7 @@ class ApiService
 {
     private function enviarRequisicao(string|array $caminhosArquivos, string $prompt, array $responseSchema): array
     {
-        set_time_limit(300);
+        set_time_limit(0);
 
         $apiKey = trim((string) config('services.gemini_key'));
         if ($apiKey === '') {
@@ -55,12 +55,17 @@ class ApiService
         $cliente = Http::baseUrl('https://generativelanguage.googleapis.com/v1beta')
             ->acceptJson()
             ->withHeaders(['x-goog-api-key' => $apiKey])
+            ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
             ->withoutRedirecting()
             ->connectTimeout(10);
 
         try {
             $resposta = $cliente->timeout(120)->post("/models/{$modelo}:generateContent", $payload);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            if (preg_match('/timed out|timeout|curl error 28/i', $e->getMessage())) {
+                throw new RuntimeException('Tempo limite excedido ao aguardar o Gemini, possivelmente pelo tamanho dos arquivos enviados. Tente arquivos menores ou divididos.');
+            }
+
             throw new RuntimeException('Não foi possível conectar ao Gemini. Verifique a conexão e tente novamente.');
         }
 
