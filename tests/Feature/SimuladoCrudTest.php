@@ -368,6 +368,40 @@ class SimuladoCrudTest extends TestCase
             ->assertSee('1/1');
     }
 
+    public function test_dashboard_uses_the_signed_in_users_attempts_and_filters_topics_by_environment(): void
+    {
+        $context = $this->createSimuladoContext();
+        $outroAmbiente = $context['usuario']->ambientesEstudo()->create(['nm_ambiente' => 'Ambiente sem tentativas']);
+        $this->actingAs($context['usuario']);
+        $this->post(route('simulados.finalizar', ['id' => $context['simulado']]), [
+            'answers' => [$context['questao'] => $context['alternativa_correta']],
+        ])->assertRedirect();
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertViewHas('totais', fn ($totais) => (int) $totais->concluidos === 1 && (int) $totais->avaliadas === 1)
+            ->assertViewHas('percentualGeral', 100)
+            ->assertViewHas('evolucao', fn ($meses) => $meses->sole()['percentual'] === 100)
+            ->assertSee('Revisão de teste')
+            ->assertSee('Tópico de teste')
+            ->assertSee(route('tentativas.resultado', ['id' => DB::table('tb_tentativa')->value('id_tentativa')]));
+
+        $this->get(route('dashboard', ['ambiente' => $outroAmbiente->id_ambiente]))
+            ->assertOk()
+            ->assertDontSee('Tópico de teste')
+            ->assertSee('Revisão de teste');
+
+        $this->actingAs($this->createOutroUsuario())
+            ->get(route('dashboard', ['ambiente' => $context['ambiente']]))
+            ->assertOk()
+            ->assertViewHas('totais', fn ($totais) => (int) $totais->concluidos === 0 && (int) $totais->avaliadas === 0)
+            ->assertViewHas('percentualGeral', 0)
+            ->assertSee('Você ainda não concluiu nenhum simulado.')
+            ->assertDontSee('Revisão de teste')
+            ->assertDontSee('Ambiente de teste')
+            ->assertDontSee('Tópico de teste');
+    }
+
     private function createOutroUsuario(): Usuario
     {
         return Usuario::create([
