@@ -150,14 +150,18 @@ class SimuladoCrudTest extends TestCase
         $this->assertDatabaseHas('tb_ambiente_estudo', ['id_ambiente' => $context['ambiente']]);
     }
 
-    public function test_reviewing_topics_marks_all_materials_from_the_upload_batch(): void
+    public function test_reviewing_topics_creates_questions_and_marks_all_materials_from_the_upload_batch(): void
     {
         $context = $this->createSimuladoContext();
         $this->actingAs($context['usuario']);
         Storage::fake('public');
-        $this->mock(ApiService::class)->shouldReceive('extrairTopicos')->twice()->andReturn([
+        $api = $this->mock(ApiService::class);
+        $api->shouldReceive('extrairTopicos')->twice()->andReturn([
             ['nm_topico' => 'Tópico do lote', 'ds_descricao' => 'Material de revisão'],
         ]);
+        $api->shouldReceive('gerarQuestoes')->once()->withArgs(fn ($arquivos, $topicos, $quantidade) =>
+            count($arquivos) === 2 && $topicos === ['Tópico do lote'] && $quantidade === 5
+        )->andReturn([$this->questaoGerada('Tópico do lote')]);
 
         $upload = $this->post(route('materiais.store'), [
             'id_ambiente' => $context['ambiente'],
@@ -176,6 +180,7 @@ class SimuladoCrudTest extends TestCase
         ])->assertRedirect(route('ambientes.index'));
 
         $this->assertDatabaseHas('tb_topico', ['nm_topico' => 'Tópico do lote']);
+        $this->assertDatabaseHas('tb_questoes', ['ds_enunciado' => 'Questão de Tópico do lote']);
         foreach (['resumo-a.txt', 'resumo-b.txt'] as $nome) {
             $this->assertDatabaseHas('tb_material', [
                 'id_ambiente' => $context['ambiente'],
@@ -193,6 +198,71 @@ class SimuladoCrudTest extends TestCase
             ->assertOk()
             ->assertDontSee('resumo-a.txt')
             ->assertDontSee('resumo-b.txt');
+    }
+
+    public function test_topic_review_rolls_back_on_generation_error_and_keeps_the_review_for_retry(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        Storage::fake('public');
+        $id = $context['material'];
+        $api = $this->mock(ApiService::class);
+        $api->shouldReceive('gerarQuestoes')->once()->ordered()->andThrow(new \RuntimeException('Gemini indisponível'));
+        $api->shouldReceive('gerarQuestoes')->once()->ordered()->andReturn([$this->questaoGerada('Tópico revisado')]);
+
+        $this->withSession([
+            "topicos_sugeridos_{$id}" => [['nm_topico' => 'Tópico sugerido']],
+            "lote_ids_{$id}" => [$id],
+        ]);
+        $payload = ['topicos' => [['nm_topico' => 'Tópico revisado', 'selecionado' => '1']]];
+        $revisao = route('materiais.topicos', ['id' => $id]);
+        $salvar = route('materiais.salvarTopicos', ['id' => $id]);
+
+        $this->post($salvar, $payload)
+            ->assertRedirect($revisao)
+            ->assertSessionHas("lote_ids_{$id}", [$id])
+            ->assertSessionHasInput('topicos.0.nm_topico', 'Tópico revisado');
+        $this->assertDatabaseMissing('tb_topico', ['nm_topico' => 'Tópico revisado']);
+        $this->assertDatabaseHas('tb_material', ['id_material' => $id, 'fl_processamento' => false]);
+        $this->assertDatabaseCount('tb_simulado', 1);
+        $this->get($revisao)->assertOk()
+            ->assertSee('A revisão não foi salva.')
+            ->assertSee('Gemini indisponível')
+            ->assertSee('value="Tópico revisado"', false);
+
+        $this->post($salvar, $payload)->assertRedirect(route('ambientes.index'));
+        $this->assertDatabaseHas('tb_topico', ['nm_topico' => 'Tópico revisado']);
+        $this->assertDatabaseHas('tb_material', ['id_material' => $id, 'fl_processamento' => true]);
+        $this->assertDatabaseCount('tb_simulado', 2);
+    }
+
+    public function test_topic_review_rolls_back_when_questions_are_empty_or_cover_only_some_topics(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        Storage::fake('public');
+        $id = $context['material'];
+        $this->mock(ApiService::class)->shouldReceive('gerarQuestoes')->twice()->andReturn(
+            [],
+            [$this->questaoGerada('Tópico A')]
+        );
+
+        $payload = ['topicos' => [
+            ['nm_topico' => 'Tópico A', 'selecionado' => '1'],
+            ['nm_topico' => 'Tópico B', 'selecionado' => '1'],
+        ]];
+        $salvar = route('materiais.salvarTopicos', ['id' => $id]);
+        $revisao = route('materiais.topicos', ['id' => $id]);
+
+        foreach (['nenhuma questão válida', 'Tópico B'] as $motivo) {
+            $this->post($salvar, $payload)->assertRedirect($revisao)
+                ->assertSessionHas('erro', fn ($mensagem) => str_contains($mensagem, $motivo));
+            $this->assertDatabaseMissing('tb_topico', ['nm_topico' => 'Tópico A']);
+            $this->assertDatabaseMissing('tb_topico', ['nm_topico' => 'Tópico B']);
+            $this->assertDatabaseMissing('tb_questoes', ['ds_enunciado' => 'Questão de Tópico A']);
+            $this->assertDatabaseHas('tb_material', ['id_material' => $id, 'fl_processamento' => false]);
+            $this->assertDatabaseCount('tb_simulado', 1);
+        }
     }
 
     public function test_generation_does_not_reuse_questions_from_another_user(): void
@@ -400,6 +470,18 @@ class SimuladoCrudTest extends TestCase
             ->assertDontSee('Revisão de teste')
             ->assertDontSee('Ambiente de teste')
             ->assertDontSee('Tópico de teste');
+    }
+
+    private function questaoGerada(string $topico): array
+    {
+        return [
+            'nm_topico' => $topico,
+            'ds_enunciado' => 'Questão de '.$topico,
+            'alternativas' => [
+                ['ds_alternativa' => 'Alternativa correta', 'fl_correta' => true],
+                ['ds_alternativa' => 'Alternativa incorreta', 'fl_correta' => false],
+            ],
+        ];
     }
 
     private function createOutroUsuario(): Usuario

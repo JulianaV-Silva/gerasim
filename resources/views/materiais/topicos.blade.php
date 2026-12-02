@@ -5,15 +5,14 @@
 @section('content')
 <div class="gs-page-head">
   <div>
-    <div class="gs-eyebrow"><a href="{{ route('materiais.create') }}">Materiais</a> / {{{ $tituloMateriais }}}</div>
+    <div class="gs-eyebrow"><a href="{{ route('materiais.create') }}">Materiais</a> / {{ $tituloMateriais }}</div>
     <h1 class="gs-page-title">Tópicos extraídos</h1>
   </div>
 </div>
 
-{{-- @partial: partials/alert.blade.php --}}
-<x-alert type="ok" icon="check" class="mb-3">
-  <strong>Material processado.</strong> A IA encontrou {{ count($topicosSugeridos) }} {{ count($topicosSugeridos) === 1 ? 'tópico' : 'tópicos' }} em {{{ $tituloMateriais }}}. Revise, renomeie ou remova antes de salvar.
-</x-alert>
+@if(session('erro') || $errors->any())
+  <x-alert type="err" icon="alert" class="mb-3">{{ session('erro') ?? $errors->first() }}</x-alert>
+@endif
 
 <form class="row g-3" action="{{ route('materiais.salvarTopicos', ['id' => $material->id_material]) }}" method="POST">
   @csrf
@@ -29,11 +28,15 @@
 
       <div class="d-flex flex-column gap-2" id="tp-list">
         @forelse($topicosSugeridos as $idx => $topico)
+          @php
+            $nome = old("topicos.$idx.nm_topico");
+            $descricao = old("topicos.$idx.ds_descricao", $topico['ds_descricao'] ?? '');
+          @endphp
           <div class="d-flex align-items-center gap-3 p-2 px-3 rounded-4" style="background:#fafaff">
-            <input class="form-check-input m-0 tp-check" type="checkbox" name="topicos[{{ $idx }}][selecionado]" value="1" checked>
+            <input class="form-check-input m-0 tp-check" type="checkbox" name="topicos[{{ $idx }}][selecionado]" value="1" @checked(!session()->hasOldInput('topicos') || old("topicos.$idx.selecionado"))>
             <div class="flex-grow-1">
-              <input type="text" name="topicos[{{ $idx }}][nm_topico]" class="form-control form-control-sm fw-semibold text-dark mb-1" value="{{ $topico['nm_topico'] }}" required>
-              <input type="text" name="topicos[{{ $idx }}][ds_descricao]" class="form-control form-control-sm text-muted-gs" value="{{ $topico['ds_descricao'] ?? '' }}">
+              <input type="text" name="topicos[{{ $idx }}][nm_topico]" class="form-control form-control-sm fw-semibold text-dark mb-1" value="{{ is_string($nome) ? $nome : $topico['nm_topico'] }}" required>
+              <input type="text" name="topicos[{{ $idx }}][ds_descricao]" class="form-control form-control-sm text-muted-gs" value="{{ is_string($descricao) ? $descricao : '' }}">
             </div>
             <span class="gs-chip gs-chip-ai d-none d-sm-inline-flex"><x-icon name="sparkles" class="ic-sm" />IA</span>
           </div>
@@ -46,25 +49,11 @@
 
   <div class="col-lg-4">
     <div class="gs-card">
-      <h2 class="gs-card-title mb-3">Usar nos ambientes</h2>
+      <h2 class="gs-card-title mb-3">{{ $material->nm_ambiente }}</h2>
+      <p class="small text-muted-gs">Os tópicos serão salvos quando cada tópico selecionado tiver pelo menos uma questão no banco deste material.</p>
 
-      <label class="form-label" for="tp-env">Adicionar os tópicos selecionados a</label>
-      <select id="tp-env" name="id_ambiente" class="form-select mb-3">
-        @foreach($ambientes as $amb)
-          <option value="{{ $amb->id_ambiente }}" @selected($amb->id_ambiente == $material->id_ambiente)>
-            {{ $amb->nm_ambiente }}
-          </option>
-        @endforeach
-        <option value="">Não adicionar agora</option>
-      </select>
-
-      <div class="form-check mb-3">
-        <input class="form-check-input" type="checkbox" id="tp-gen" name="gerar_questoes" value="1">
-        <label class="form-check-label small" for="tp-gen">Já gerar 5 questões por tópico no banco</label>
-      </div>
-
-      <button type="submit" class="btn btn-gs w-100" id="tp-submit">
-        Salvar tópicos selecionados
+      <button type="submit" class="btn btn-gs w-100" id="tp-submit" @disabled(empty($topicosSugeridos))>
+        Gerar questões e salvar
       </button>
     </div>
   </div>
@@ -77,9 +66,9 @@
     <div class="spinner-border text-primary mb-3" style="width: 3rem; height: 3rem;" role="status">
       <span class="visually-hidden">Carregando...</span>
     </div>
-    <h5 class="fw-bold text-dark mb-2" id="loading-title">Salvando tópicos...</h5>
-    <p class="small text-muted-gs mb-0" id="loading-desc">
-      Aguarde um instante enquanto preparamos tudo para você.
+    <h5 class="fw-bold text-dark mb-2">Preparando as questões...</h5>
+    <p class="small text-muted-gs mb-0">
+      A revisão será salva após a geração do banco de questões.
     </p>
   </div>
 </div>
@@ -88,8 +77,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     const formTopicos = document.querySelector('form[action*="topicos"]');
     const overlay = document.getElementById('loading-overlay');
-    const loadingTitle = document.getElementById('loading-title');
-    const loadingDesc = document.getElementById('loading-desc');
     const btnSubmit = document.getElementById('tp-submit');
     const checkTodos = document.getElementById('tp-all');
     const checkboxesTopicos = document.querySelectorAll('.tp-check');
@@ -100,9 +87,6 @@
       const selecionados = document.querySelectorAll('.tp-check:checked').length;
 
       btnSubmit.disabled = selecionados === 0;
-      btnSubmit.textContent = selecionados === 1
-        ? 'Salvar 1 tópico selecionado'
-        : `Salvar ${selecionados} tópicos selecionados`;
 
       if (checkTodos && total > 0) {
         checkTodos.checked = selecionados === total;
@@ -122,16 +106,6 @@
 
     if (formTopicos && overlay) {
       formTopicos.addEventListener('submit', () => {
-        const gerarQuestoes = document.getElementById('tp-gen')?.checked;
-
-        if (gerarQuestoes) {
-          loadingTitle.textContent = 'A IA está criando suas questões...';
-          loadingDesc.textContent = 'Estamos gerando as questões personalizadas com base no seu material. Isso pode levar alguns segundos.';
-        } else {
-          loadingTitle.textContent = 'Salvando tópicos selecionados...';
-          loadingDesc.textContent = 'Registrando os tópicos no seu ambiente de estudo.';
-        }
-
         if (btnSubmit) {
           btnSubmit.disabled = true;
           btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processando...';

@@ -129,7 +129,7 @@ class MaterialController extends Controller
             ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
             ->where('tb_material.id_material', $id)
             ->where('tb_ambiente_estudo.id_usuario', auth()->id())
-            ->select('tb_material.*')
+            ->select('tb_material.*', 'tb_ambiente_estudo.nm_ambiente')
             ->firstOrFail();
         $topicosSugeridos = session("topicos_sugeridos_{$id}", []);
 
@@ -144,11 +144,8 @@ class MaterialController extends Controller
         }
 
         $tituloMateriais = session("lote_nomes_{$id}", $material->nm_material);
-        $ambientes = DB::table('tb_ambiente_estudo')
-            ->where('id_usuario', auth()->id())
-            ->get();
 
-        return view('materiais.topicos', compact('material', 'topicosSugeridos', 'ambientes', 'tituloMateriais'));
+        return view('materiais.topicos', compact('material', 'topicosSugeridos', 'tituloMateriais'));
     }
 
     public function salvarTopicos(Request $request, int $id)
@@ -165,7 +162,7 @@ class MaterialController extends Controller
         );
 
         if (empty($topicosSelecionados)) {
-            return back()->with('erro', 'Selecione pelo menos um tópico para salvar.');
+            return back()->withInput()->with('erro', 'Selecione pelo menos um tópico para gerar questões.');
         }
 
         $material = DB::table('tb_material')
@@ -187,18 +184,14 @@ class MaterialController extends Controller
             $this->simuladoService->salvarTopicosRevisados(
                 idMaterial: $id,
                 topicos: $topicosSelecionados,
-                gerarQuestoes: $request->boolean('gerar_questoes'),
-                caminhoArquivo: array_values($caminhosArquivos),
+                caminhosArquivos: array_values($caminhosArquivos),
                 idsMateriaisLote: array_keys($caminhosArquivos)
             );
         } catch (Exception $e) {
-            if (DB::table('tb_material')->where('id_material', $id)->value('fl_processamento')) {
-                session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
-            }
-
             return redirect()
-                ->route('materiais.create', ['ambiente' => $material->id_ambiente])
-                ->with('erro', $e->getMessage());
+                ->route('materiais.topicos', ['id' => $id])
+                ->withInput($request->only('topicos'))
+                ->with('erro', 'A revisão não foi salva. ' . $e->getMessage());
         }
 
         session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
@@ -213,11 +206,11 @@ class MaterialController extends Controller
                     'nm_ambiente'  => $ambiente->nm_ambiente ?? '',
                     'ds_descricao' => $ambiente->ds_descricao ?? '',
                 ])
-                ->with('sucesso', 'Tópicos extraídos e adicionados! Finalize seu ambiente abaixo.');
+                ->with('sucesso', 'Tópicos e questões salvos. Finalize seu ambiente abaixo.');
         }
 
         return redirect()
             ->route('ambientes.index')
-            ->with('sucesso', 'Tópicos salvos com sucesso no banco!');
+            ->with('sucesso', 'Tópicos e questões salvos no banco.');
     }
 }

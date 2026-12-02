@@ -131,6 +131,10 @@ class ApiService {
                  throw new Exception("Falha ao decodificar o JSON da IA: " . json_last_error_msg());
              }
 
+             if (!is_array($resultadoFinal)) {
+                 throw new Exception('A IA não retornou uma lista válida.');
+             }
+
              return $resultadoFinal;
          }
 
@@ -178,6 +182,7 @@ class ApiService {
         $listaTopicos = implode(", ", $topicosEscolhidos);
 
         $prompt = "Com base exclusivamente no material anexo, gere {$qtdQuestoes} questões de múltipla escolha cobrindo os seguintes tópicos: [{$listaTopicos}]. " .
+                  "Use os nomes dos tópicos exatamente como fornecidos. Se a quantidade permitir, inclua ao menos uma questão de cada tópico. " .
                   "Cada questão deve ter exatamente 4 alternativas, sendo apenas 1 verdadeira (fl_correta = true). " .
                   "O campo 'nu_peso' deve ser um inteiro de 1 a 3 conforme a dificuldade da questão.".
                   "IMPORTANTE SOBRE AS ALTERNATIVAS:

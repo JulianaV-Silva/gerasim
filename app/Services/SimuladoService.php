@@ -14,19 +14,16 @@ class SimuladoService
         private ApiService $api
     ) {}
 
-    /**
-     * RF004: Extrai os tópicos via IA e salva na tb_topico
-     */
     public function salvarTopicosRevisados(
         int $idMaterial,
         array $topicos,
-        bool $gerarQuestoes = false,
-        string|array|null $caminhoArquivo = null,
+        array $caminhosArquivos,
         array $idsMateriaisLote = []
     ): void {
-        $idsTopicosSalvos = [];
+        DB::transaction(function () use ($idMaterial, $topicos, $caminhosArquivos, $idsMateriaisLote) {
+            $material = DB::table('tb_material')->where('id_material', $idMaterial)->firstOrFail();
+            $topicosPorId = [];
 
-        DB::transaction(function () use ($idMaterial, $topicos, $idsMateriaisLote, &$idsTopicosSalvos) {
             foreach ($topicos as $t) {
                 $nome = mb_substr(trim($t['nm_topico']), 0, 100);
                 if ($nome === '') {
@@ -46,27 +43,40 @@ class SimuladoService
                     ]);
                 }
 
-                $idsTopicosSalvos[] = $idTopico;
+                $topicosPorId[$idTopico] = $nome;
             }
 
-            $idsParaMarcar = !empty($idsMateriaisLote) ? $idsMateriaisLote : [$idMaterial];
-            DB::table('tb_material')
-                ->whereIn('id_material', $idsParaMarcar)
-                ->update(['fl_processamento' => true]);
-        });
+            if ($topicosPorId === []) {
+                throw new Exception('Selecione pelo menos um tópico válido.');
+            }
 
-        if ($gerarQuestoes && $caminhoArquivo && !empty($idsTopicosSalvos)) {
-            $material = DB::table('tb_material')->where('id_material', $idMaterial)->first();
-            $qtdTotal = min(50, count($idsTopicosSalvos) * 5);
+            if (count($topicosPorId) > 50) {
+                throw new Exception('Selecione até 50 tópicos por revisão para que cada um possa receber uma questão.');
+            }
 
-            $this->criarSimuladoComIA(
+            $idSimulado = $this->criarSimuladoComIA(
                 idAmbiente: $material->id_ambiente,
                 nmSimulado: 'Banco de Questões - ' . $material->nm_material,
-                idsTopicos: $idsTopicosSalvos,
-                caminhoArquivo: $caminhoArquivo,
-                qtdQuestoes: $qtdTotal
+                idsTopicos: array_keys($topicosPorId),
+                caminhoArquivo: $caminhosArquivos,
+                qtdQuestoes: min(50, count($topicosPorId) * 5)
             );
-        }
+
+            $idsComQuestoes = DB::table('tb_questoes')
+                ->where('id_simulado', $idSimulado)
+                ->distinct()
+                ->pluck('id_topico');
+            $topicosSemQuestoes = array_diff_key($topicosPorId, array_flip($idsComQuestoes->all()));
+
+            if ($topicosSemQuestoes !== []) {
+                throw new Exception('Não foi possível obter questões para: ' . implode(', ', $topicosSemQuestoes) . '.');
+            }
+
+            DB::table('tb_material')
+                ->where('id_ambiente', $material->id_ambiente)
+                ->whereIn('id_material', [$idMaterial, ...$idsMateriaisLote])
+                ->update(['fl_processamento' => true]);
+        });
     }
 
     /**
@@ -92,6 +102,8 @@ class SimuladoService
         $idUsuario = AmbienteEstudo::findOrFail($idAmbiente)->id_usuario;
         $idsUnicosPorEnunciado = Questao::visiveisPara($idUsuario)
             ->selectRaw('MIN(id_questao) as id_questao')
+            ->has('alternativas', '>=', 2)
+            ->whereHas('alternativas', fn ($alternativas) => $alternativas->where('fl_correta', true))
             ->whereIn('id_topico', $idsTopicos)
             ->groupBy('ds_enunciado')
             ->toBase();
@@ -116,7 +128,10 @@ class SimuladoService
             }
 
             try {
-                $questoesGeradas = $this->api->gerarQuestoes($caminhoArquivo, $nomesTopicos, $qtdFaltante);
+                $questoesGeradas = array_filter(
+                    $this->api->gerarQuestoes($caminhoArquivo, $nomesTopicos, $qtdFaltante),
+                    fn ($questao) => $this->questaoGeradaValida($questao)
+                );
             } catch (Exception $e) {
                 // RNF006: Se a API falhar mas já houver questões no banco, segue com o que tem
                 if ($questoesReaproveitadas->isEmpty()) {
@@ -127,6 +142,11 @@ class SimuladoService
             }
         }
 
+        $totalReal = $questoesReaproveitadas->count() + count($questoesGeradas);
+        if ($totalReal === 0) {
+            throw new Exception('A geração não retornou nenhuma questão válida para os tópicos selecionados.');
+        }
+
         // 3. Salva o simulado, replica as questões reaproveitadas e insere as novas geradas pela IA
         return DB::transaction(function () use (
             $idAmbiente,
@@ -134,10 +154,9 @@ class SimuladoService
             $idsTopicos,
             $questoesReaproveitadas,
             $questoesGeradas,
-            $mapaTopicos
+            $mapaTopicos,
+            $totalReal
         ) {
-            $totalReal = $questoesReaproveitadas->count() + count($questoesGeradas);
-
             $idSimulado = DB::table('tb_simulado')->insertGetId([
                 'id_ambiente' => $idAmbiente,
                 'nm_simulado' => mb_substr(trim($nmSimulado), 0, 100),
@@ -209,5 +228,28 @@ class SimuladoService
 
             return $idSimulado;
         });
+    }
+
+    private function questaoGeradaValida(mixed $questao): bool
+    {
+        if (!is_array($questao)
+            || !is_string($questao['nm_topico'] ?? null)
+            || !is_string($questao['ds_enunciado'] ?? null)
+            || trim($questao['ds_enunciado']) === ''
+            || !is_array($questao['alternativas'] ?? null)
+            || count($questao['alternativas']) < 2) {
+            return false;
+        }
+
+        foreach ($questao['alternativas'] as $alternativa) {
+            if (!is_array($alternativa)
+                || !is_string($alternativa['ds_alternativa'] ?? null)
+                || trim($alternativa['ds_alternativa']) === ''
+                || !is_bool($alternativa['fl_correta'] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
