@@ -13,6 +13,10 @@ class QuestaoController extends Controller
             ->join('tb_topico', 'tb_questoes.id_topico', '=', 'tb_topico.id_topico')
             ->leftJoin('tb_simulado', 'tb_questoes.id_simulado', '=', 'tb_simulado.id_simulado')
             ->leftJoin('tb_ambiente_estudo', 'tb_simulado.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
+            ->where(function ($q) {
+                $q->where('tb_ambiente_estudo.id_usuario', auth()->id())
+                  ->orWhereNull('tb_questoes.id_simulado');
+            })
             ->select(
                 'tb_questoes.*',
                 'tb_topico.nm_topico',
@@ -45,7 +49,10 @@ class QuestaoController extends Controller
             ->get()
             ->groupBy('id_questao');
 
-        $ambientes = DB::table('tb_ambiente_estudo')->orderBy('nm_ambiente')->get();
+        $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
+            ->orderBy('nm_ambiente')
+            ->get();
         $topicos = DB::table('tb_topico')->orderBy('nm_topico')->get();
 
         $topicoSelecionado = $request->filled('topico')

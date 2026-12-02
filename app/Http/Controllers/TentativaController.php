@@ -12,6 +12,7 @@ class TentativaController extends Controller
     public function index()
     {
         $tentativas = Tentativa::with(['simulado.ambienteEstudo'])
+            ->whereHas('simulado.ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
             ->orderByDesc('dt_fim')
             ->paginate(15);
 
@@ -20,7 +21,9 @@ class TentativaController extends Controller
 
     public function resultado(int $id)
     {
-        $tentativa = Tentativa::with(['simulado.ambienteEstudo'])->findOrFail($id);
+        $tentativa = Tentativa::with(['simulado.ambienteEstudo'])
+            ->whereHas('simulado.ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
+            ->findOrFail($id); 
 
         $questoesTentativa = DB::table('tb_tentativa_questao')
             ->join('tb_questoes', 'tb_tentativa_questao.id_questao', '=', 'tb_questoes.id_questao')
@@ -86,6 +89,14 @@ class TentativaController extends Controller
 
     public function finalizar(Request $request, int $id)
     {
+        $simuladoDoUsuario = DB::table('tb_simulado')
+            ->join('tb_ambiente_estudo', 'tb_simulado.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
+            ->where('tb_simulado.id_simulado', $id)
+            ->where('tb_ambiente_estudo.id_usuario', auth()->id())
+            ->exists();
+
+        abort_if(! $simuladoDoUsuario, 404);
+
         $dados = $request->validate([
             'answers' => 'sometimes|nullable|array',
             'answers.*' => 'nullable|integer',

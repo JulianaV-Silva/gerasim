@@ -7,6 +7,7 @@ use App\Services\SimuladoService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Models\Usuario;
 use Tests\TestCase;
 
 class SimuladoCrudTest extends TestCase
@@ -16,6 +17,7 @@ class SimuladoCrudTest extends TestCase
     public function test_create_view_posts_to_the_simulado_store_route_with_required_fields(): void
     {
         $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
 
         $this->get('/simulados/criar')
             ->assertOk()
@@ -29,6 +31,7 @@ class SimuladoCrudTest extends TestCase
     public function test_web_creation_redirects_to_the_created_simulado(): void
     {
         $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
 
         $this->mock(SimuladoService::class)
             ->shouldReceive('criarSimuladoComIA')
@@ -180,6 +183,7 @@ class SimuladoCrudTest extends TestCase
     public function test_web_can_list_and_update_a_simulado(): void
     {
         $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
 
         $this->get('/simulados')
             ->assertOk()
@@ -201,6 +205,7 @@ class SimuladoCrudTest extends TestCase
     public function test_resolver_displays_questions_and_alternatives_from_the_database(): void
     {
         $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
 
         $response = $this->get('/simulados/'.$context['simulado'].'/resolver')
             ->assertOk()
@@ -219,6 +224,7 @@ class SimuladoCrudTest extends TestCase
     public function test_finishing_a_simulado_saves_answers_and_displays_its_real_result(): void
     {
         $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
 
         $this->get('/simulados/'.$context['simulado'].'/resolver')
             ->assertOk()
@@ -303,6 +309,7 @@ class SimuladoCrudTest extends TestCase
         ]);
 
         return [
+            'usuario' => Usuario::findOrFail($idUsuario),
             'ambiente' => $idAmbiente,
             'material' => $idMaterial,
             'topico' => $idTopico,

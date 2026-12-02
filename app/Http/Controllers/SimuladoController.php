@@ -18,7 +18,9 @@ class SimuladoController extends Controller
 
     public function create(Request $request)
     {
-        $ambientes = DB::table('tb_ambiente_estudo')->get();
+        $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
+            ->get();
         $idAmbiente = $request->query('ambiente', $ambientes->first()->id_ambiente ?? null);
 
         // Lista tópicos e conta quantas questões já existem no banco para cada tópico
@@ -30,6 +32,7 @@ class SimuladoController extends Controller
 
         $materiais = DB::table('tb_material')
             ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
+            ->where('tb_ambiente_estudo.id_usuario', auth()->id())
             ->select('tb_material.*', 'tb_ambiente_estudo.nm_ambiente')
             ->orderBy('tb_ambiente_estudo.nm_ambiente')
             ->get();
@@ -40,6 +43,7 @@ class SimuladoController extends Controller
     public function index()
     {
         $simulados = Simulado::with(['ambienteEstudo', 'topicos'])
+            ->whereHas('ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
             ->withCount('questoes')
             ->orderByDesc('dt_criacao')
             ->get();
@@ -50,7 +54,11 @@ class SimuladoController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'id_ambiente' => 'required|integer|exists:tb_ambiente_estudo,id_ambiente',
+            'id_ambiente' => [
+                'required',
+                'integer',
+                Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
+            ],
             'id_material' => [
                 'required',
                 'integer',
@@ -88,8 +96,13 @@ class SimuladoController extends Controller
 
     public function edit(int $id)
     {
-        $simulado = Simulado::with('topicos')->findOrFail($id);
-        $ambientes = DB::table('tb_ambiente_estudo')->orderBy('nm_ambiente')->get();
+        $simulado = Simulado::with('topicos')
+            ->whereHas('ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
+            ->findOrFail($id);
+        $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
+            ->orderBy('nm_ambiente')
+            ->get();
         $topicos = DB::table('tb_topico')->orderBy('nm_topico')->get();
 
         return view('simulados.edit', compact('simulado', 'ambientes', 'topicos'));
@@ -98,13 +111,19 @@ class SimuladoController extends Controller
     public function update(Request $request, int $id)
     {
         $dados = $request->validate([
-            'id_ambiente' => 'required|integer|exists:tb_ambiente_estudo,id_ambiente',
+            'id_ambiente' => [
+                'required',
+                'integer',
+                Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
+            ],
             'nm_simulado' => 'required|string|max:100',
             'ids_topicos' => 'required|array|min:1',
             'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
         ]);
 
-        $simulado = Simulado::findOrFail($id);
+        $simulado = Simulado::whereHas('ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
+            ->findOrFail($id);
+
         $simulado->update([
             'id_ambiente' => $dados['id_ambiente'],
             'nm_simulado' => trim($dados['nm_simulado']),
@@ -118,7 +137,9 @@ class SimuladoController extends Controller
 
     public function destroy(int $id)
     {
-        Simulado::findOrFail($id)->delete();
+        Simulado::whereHas('ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
+            ->findOrFail($id)
+            ->delete();
 
         return redirect()
             ->route('simulados.index')
@@ -127,7 +148,9 @@ class SimuladoController extends Controller
 
     public function resolver(int $id)
     {
-        $simulado = Simulado::with(['ambienteEstudo', 'topicos'])->findOrFail($id);
+        $simulado = Simulado::with(['ambienteEstudo', 'topicos'])
+            ->whereHas('ambienteEstudo', fn ($query) => $query->where('id_usuario', auth()->id()))
+            ->findOrFail($id);
         $startedAt = now()->timestamp;
         session()->put('simulado_inicio_'.$id, $startedAt);
 

@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
-use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
 class Usuario extends Authenticatable
 {
     protected $table = 'tb_usuario';
+
     protected $primaryKey = 'id_usuario';
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -20,11 +22,24 @@ class Usuario extends Authenticatable
 
     protected $hidden = [
         'pwd_senha',
+        'remember_token',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'dt_cadastro' => 'datetime',
+        ];
+    }
 
     public function getAuthPassword(): string
     {
         return $this->pwd_senha;
+    }
+
+    public function getAuthPasswordName(): string
+    {
+        return 'pwd_senha';
     }
 
     public function ambientesEstudo(): HasMany

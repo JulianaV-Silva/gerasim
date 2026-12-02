@@ -14,6 +14,7 @@ class AmbienteController extends Controller
         session()->forget(['rascunho_ambiente_id', 'retorno_apos_upload', 'icone_rascunho']);
 
         $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
             ->orderByDesc('id_ambiente')
             ->get()
             ->map(function ($amb) {
@@ -61,15 +62,7 @@ class AmbienteController extends Controller
             'ds_icone'     => 'nullable|string|max:30',
         ]);
 
-        $idUsuario = auth()->id() ?? DB::table('tb_usuario')->value('id_usuario');
-
-        if (!$idUsuario) {
-            $idUsuario = DB::table('tb_usuario')->insertGetId([
-                'nm_usuario' => 'arthur.silva',
-                'nm_email'   => 'arthur.silva@gerasim.com',
-                'pwd_senha'  => sha1('123456'),
-            ]);
-        }
+        $idUsuario = auth()->id();
 
         $nomeLimpo = mb_substr(trim($request->input('nm_ambiente')), 0, 60);
         $idRascunho = session('rascunho_ambiente_id');
@@ -95,8 +88,14 @@ class AmbienteController extends Controller
         ];
 
         // Atualiza o rascunho se estiver no meio do fluxo de upload, ou cria um novo registro único
-        if ($idRascunho && DB::table('tb_ambiente_estudo')->where('id_ambiente', $idRascunho)->exists()) {
-            DB::table('tb_ambiente_estudo')->where('id_ambiente', $idRascunho)->update($dados);
+        if ($idRascunho && DB::table('tb_ambiente_estudo')
+            ->where('id_ambiente', $idRascunho)
+            ->where('id_usuario', $idUsuario)
+            ->exists()) {
+            DB::table('tb_ambiente_estudo')
+                ->where('id_ambiente', $idRascunho)
+                ->where('id_usuario', $idUsuario)
+                ->update($dados);
             $idAmbiente = $idRascunho;
         } else {
             $idAmbiente = DB::table('tb_ambiente_estudo')->insertGetId($dados);

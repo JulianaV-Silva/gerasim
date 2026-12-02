@@ -8,6 +8,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class MaterialController extends Controller
 {
@@ -18,9 +19,24 @@ class MaterialController extends Controller
 
     public function create(Request $request)
     {
-        $ambientes = DB::table('tb_ambiente_estudo')->orderByDesc('id_ambiente')->get();
-        $materiais = DB::table('tb_material')->orderByDesc('id_material')->limit(5)->get();
-        $idAmbienteSelecionado = (int) $request->query('ambiente', $ambientes->first()->id_ambiente ?? 0);
+        $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
+            ->orderByDesc('id_ambiente')
+            ->get();
+
+        $idSolicitado = (int) $request->query('ambiente', 0);
+        $idAmbienteSelecionado = $ambientes->contains('id_ambiente', $idSolicitado)
+            ? $idSolicitado
+            : (int) ($ambientes->first()->id_ambiente ?? 0);
+
+        $materiais = DB::table('tb_material')
+            ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
+            ->where('tb_ambiente_estudo.id_usuario', auth()->id())
+            ->when($idAmbienteSelecionado > 0, fn ($q) => $q->where('tb_material.id_ambiente', $idAmbienteSelecionado))
+            ->select('tb_material.*')
+            ->orderByDesc('tb_material.id_material')
+            ->limit(5)
+            ->get();
 
         return view('materiais.create', compact('ambientes', 'materiais', 'idAmbienteSelecionado'));
     }
@@ -28,7 +44,11 @@ class MaterialController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'id_ambiente' => 'required|integer',
+            'id_ambiente' => [
+                'required',
+                'integer',
+                Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
+            ],
             'arquivos'    => 'required|array|min:1',
             'arquivos.*'  => 'file|mimes:pdf,txt,png,jpg,jpeg|max:20480',
         ]);
@@ -95,7 +115,12 @@ class MaterialController extends Controller
 
     public function topicos(int $id)
     {
-        $material = DB::table('tb_material')->where('id_material', $id)->firstOrFail();
+        $material = DB::table('tb_material')
+            ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
+            ->where('tb_material.id_material', $id)
+            ->where('tb_ambiente_estudo.id_usuario', auth()->id())
+            ->select('tb_material.*')
+            ->firstOrFail();
         $topicosSugeridos = session("topicos_sugeridos_{$id}", []);
 
         if (empty($topicosSugeridos) && Storage::disk('public')->exists($material->ds_caminho_arquivo)) {
@@ -109,7 +134,9 @@ class MaterialController extends Controller
         }
 
         $tituloMateriais = session("lote_nomes_{$id}", $material->nm_material);
-        $ambientes = DB::table('tb_ambiente_estudo')->get();
+        $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
+            ->get();
 
         return view('materiais.topicos', compact('material', 'topicosSugeridos', 'ambientes', 'tituloMateriais'));
     }
@@ -131,7 +158,12 @@ class MaterialController extends Controller
             return back()->with('erro', 'Selecione pelo menos um tópico para salvar.');
         }
 
-        $material = DB::table('tb_material')->where('id_material', $id)->firstOrFail();
+        $material = DB::table('tb_material')
+            ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
+            ->where('tb_material.id_material', $id)
+            ->where('tb_ambiente_estudo.id_usuario', auth()->id())
+            ->select('tb_material.*')
+            ->firstOrFail();
         $idsLote = session("lote_ids_{$id}", [$id]);
 
         $caminhosArquivos = DB::table('tb_material')
