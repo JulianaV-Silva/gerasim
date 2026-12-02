@@ -18,16 +18,6 @@ class MaterialController extends Controller
         private SimuladoService $simuladoService
     ) {}
 
-    public function index(Request $request)
-    {
-        $ambientes = $request->user()->ambientesEstudo()
-            ->with(['materiais' => fn ($materiais) => $materiais->orderByDesc('id_material')])
-            ->orderBy('nm_ambiente')
-            ->get();
-
-        return view('disciplinas.index', compact('ambientes'));
-    }
-
     public function create(Request $request)
     {
         $ambientes = DB::table('tb_ambiente_estudo')
@@ -40,6 +30,9 @@ class MaterialController extends Controller
             ? $idSolicitado
             : (int) ($ambientes->first()->id_ambiente ?? 0);
 
+        $disciplinas = $request->user()->disciplinas()->orderBy('nm_disciplina')->get();
+        $idDisciplinaSelecionada = $disciplinas->firstWhere('id_disciplina', $request->integer('disciplina'))?->id_disciplina;
+
         $materiais = DB::table('tb_material')
             ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
             ->where('tb_ambiente_estudo.id_usuario', auth()->id())
@@ -49,16 +42,23 @@ class MaterialController extends Controller
             ->limit(5)
             ->get();
 
-        return view('materiais.create', compact('ambientes', 'materiais', 'idAmbienteSelecionado'));
+        return view('materiais.create', compact(
+            'ambientes', 'materiais', 'idAmbienteSelecionado', 'disciplinas', 'idDisciplinaSelecionada'
+        ));
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validado = $request->validate([
             'id_ambiente' => [
                 'required',
                 'integer',
                 Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
+            ],
+            'id_disciplina' => [
+                'nullable',
+                'integer',
+                Rule::exists('tb_disciplina', 'id_disciplina')->where('id_usuario', auth()->id()),
             ],
             'arquivos'    => 'required|array|min:1',
             'arquivos.*'  => 'file|mimes:pdf,txt,png,jpg,jpeg|max:20480',
@@ -96,7 +96,7 @@ class MaterialController extends Controller
                 $topicosPorArquivo[$chave] = $topicos;
             }
 
-            [$idsPorArquivo, $caminhosAntigos] = DB::transaction(function () use ($idAmbiente, $materiaisNovos) {
+            [$idsPorArquivo, $caminhosAntigos] = DB::transaction(function () use ($idAmbiente, $materiaisNovos, $validado) {
                 DB::table('tb_ambiente_estudo')
                     ->where('id_ambiente', $idAmbiente)
                     ->where('id_usuario', auth()->id())
@@ -107,6 +107,10 @@ class MaterialController extends Controller
                 $caminhosAntigos = [];
 
                 foreach ($materiaisNovos as $chave => $dados) {
+                    if (array_key_exists('id_disciplina', $validado)) {
+                        $dados['id_disciplina'] = $validado['id_disciplina'];
+                    }
+
                     $existente = DB::table('tb_material')
                         ->where('id_ambiente', $idAmbiente)
                         ->whereRaw('LOWER(nm_material) = ?', [(string) $chave])
@@ -114,10 +118,8 @@ class MaterialController extends Controller
                         ->first();
 
                     if ($existente) {
-                        DB::table('tb_material')->where('id_material', $existente->id_material)->update([
-                            'ds_caminho_arquivo' => $dados['ds_caminho_arquivo'],
-                            'fl_processamento' => false,
-                        ]);
+                        unset($dados['nm_material']);
+                        DB::table('tb_material')->where('id_material', $existente->id_material)->update($dados);
                         $idsPorArquivo[$chave] = $existente->id_material;
                         $caminhosAntigos[] = $existente->ds_caminho_arquivo;
                     } else {

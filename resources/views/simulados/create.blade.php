@@ -35,7 +35,8 @@
           <select id="sim-environment" name="id_ambiente" class="form-select" required>
             <option value="">Selecione um ambiente</option>
             @foreach($ambientes as $ambiente)
-              <option value="{{ $ambiente->id_ambiente }}" @selected(old('id_ambiente', $idAmbiente) == $ambiente->id_ambiente)>
+              <option value="{{ $ambiente->id_ambiente }}" data-topicos="{{ json_encode($ambiente->topicos->modelKeys()) }}"
+                @selected(old('id_ambiente', $idAmbiente) == $ambiente->id_ambiente)>
                 {{ $ambiente->nm_ambiente }}
               </option>
             @endforeach
@@ -70,7 +71,7 @@
       <div class="gs-topic-pick my-3" id="sim-topics">
         @forelse($topicos as $t)
           <input type="checkbox" id="st{{ $t->id_topico }}" name="ids_topicos[]" value="{{ $t->id_topico }}" data-topic="{{ $t->nm_topico }}" data-bank="{{ $t->qtd_questoes }}"
-            @checked(in_array($t->id_topico, (array) old('ids_topicos', $topicos->pluck('id_topico')->all())))>
+            @checked(in_array($t->id_topico, (array) old('ids_topicos', $idsTopicosSugeridos)))>
           <label for="st{{ $t->id_topico }}">
             <x-icon name="check" class="ic-sm tick" />{{ $t->nm_topico }} <span class="n">· {{ $t->qtd_questoes }} no banco</span>
           </label>
@@ -135,7 +136,16 @@ function filtrarMateriais() {
   }
 }
 
-ambienteSimulado.addEventListener('change', filtrarMateriais);
+ambienteSimulado.addEventListener('change', () => {
+  filtrarMateriais();
+
+  const ids = JSON.parse(ambienteSimulado.selectedOptions[0]?.dataset.topicos ?? '[]').map(String);
+  const listaTopicos = document.getElementById('sim-topics');
+  listaTopicos.querySelectorAll('input[type="checkbox"]').forEach(input => {
+    input.checked = ids.length === 0 || ids.includes(input.value);
+  });
+  listaTopicos.dispatchEvent(new Event('change'));
+});
 filtrarMateriais();
 
 </script>

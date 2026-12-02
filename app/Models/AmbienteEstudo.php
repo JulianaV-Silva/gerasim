@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AmbienteEstudo extends Model
@@ -32,5 +33,10 @@ class AmbienteEstudo extends Model
     public function simulados(): HasMany
     {
         return $this->hasMany(Simulado::class, 'id_ambiente', 'id_ambiente');
+    }
+
+    public function topicos(): BelongsToMany
+    {
+        return $this->belongsToMany(Topico::class, 'tb_ambiente_topico', 'id_ambiente', 'id_topico');
     }
 }

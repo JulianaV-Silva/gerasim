@@ -44,7 +44,12 @@ class SimuladoController extends Controller
             ],
             'nm_simulado' => 'required|string|max:100',
             'ids_topicos' => 'required|array|min:1',
-            'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
+            'ids_topicos.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('tb_topico', 'id_topico')->where('id_usuario', auth()->id()),
+            ],
             'qtd_questoes' => 'required|integer|min:1|max:50',
         ]);
 
@@ -102,7 +107,12 @@ class SimuladoController extends Controller
             ],
             'nm_simulado' => 'sometimes|required|string|max:100',
             'ids_topicos' => 'sometimes|required|array|min:1',
-            'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
+            'ids_topicos.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('tb_topico', 'id_topico')->where('id_usuario', auth()->id()),
+            ],
         ]);
 
         if (isset($dados['ids_topicos']) && !$registro->temMesmosTopicos($dados['ids_topicos'])) {

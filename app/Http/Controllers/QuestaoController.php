@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Questao;
+use App\Models\Topico;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -50,7 +51,7 @@ class QuestaoController extends Controller
             ->where('id_usuario', auth()->id())
             ->orderBy('nm_ambiente')
             ->get();
-        $topicos = DB::table('tb_topico')->orderBy('nm_topico')->get();
+        $topicos = Topico::doUsuario(auth()->id())->orderBy('nm_topico')->get();
 
         $topicoSelecionado = $request->filled('topico')
             ? $topicos->firstWhere('id_topico', (int) $request->input('topico'))?->nm_topico

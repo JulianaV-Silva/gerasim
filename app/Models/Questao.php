@@ -25,9 +25,10 @@ class Questao extends Model
 
     public function scopeVisiveisPara(Builder $query, int $idUsuario): Builder
     {
-        return $query->where(fn (Builder $questoes) => $questoes
-            ->whereHas('simulado', fn (Builder $simulados) => $simulados->doUsuario($idUsuario))
-            ->orWhereNull('tb_questoes.id_simulado'));
+        return $query->whereHas('topico', fn (Builder $topicos) => $topicos->doUsuario($idUsuario))
+            ->where(fn (Builder $questoes) => $questoes
+                ->whereHas('simulado', fn (Builder $simulados) => $simulados->doUsuario($idUsuario))
+                ->orWhereNull('tb_questoes.id_simulado'));
     }
 
     public function scopeComAlternativasValidas(Builder $query): Builder

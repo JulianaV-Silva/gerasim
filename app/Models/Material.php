@@ -13,6 +13,7 @@ class Material extends Model
 
     protected $fillable = [
         'id_ambiente',
+        'id_disciplina',
         'nm_material',
         'ds_caminho_arquivo',
         'fl_processamento',

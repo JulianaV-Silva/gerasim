@@ -22,13 +22,6 @@
     }
   }));
 
-  /* ---------- Adicionar disciplina: "Outros" mostra campo livre ---------- */
-  const discSel = $('#disc-select'), discWrap = $('#disc-other-wrap');
-  if (discSel && discWrap) {
-    const sync = () => { discWrap.hidden = discSel.value !== 'outros'; };
-    discSel.addEventListener('change', sync); sync();
-  }
-
   /* ---------- Upload: arrastar e soltar ---------- */
   const drop = $('#up-drop');
   if (drop) {

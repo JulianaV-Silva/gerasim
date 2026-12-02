@@ -6,6 +6,7 @@ use App\Models\Topico;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class AmbienteController extends Controller
 {
@@ -38,6 +39,7 @@ class AmbienteController extends Controller
     public function show(Request $request, int $id)
     {
         $ambiente = $request->user()->ambientesEstudo()
+            ->with('topicos')
             ->withCount('materiais')
             ->findOrFail($id);
 
@@ -49,7 +51,8 @@ class AmbienteController extends Controller
             ->orderByDesc('dt_criacao')
             ->get();
 
-        $topicos = $simulados->flatMap->topicosDasQuestoes->unique('id_topico')->sortBy('nm_topico');
+        $topicos = $ambiente->topicos->concat($simulados->flatMap->topicosDasQuestoes)
+            ->unique('id_topico')->sortBy('nm_topico');
         $acertos = $simulados->sum('tentativas_sum_qt_acertos');
         $respostas = $acertos + $simulados->sum('tentativas_sum_qt_erros');
 
@@ -64,19 +67,27 @@ class AmbienteController extends Controller
         }
 
         $topicos = Topico::comQuantidadeDeQuestoes(auth()->id())->get();
+        $rascunho = $request->user()->ambientesEstudo()->with('topicos')->find(session('rascunho_ambiente_id'));
+        $idsTopicosRascunho = $rascunho?->topicos->modelKeys() ?? [];
 
-        return view('ambientes.create', compact('topicos'));
+        return view('ambientes.create', compact('topicos', 'idsTopicosRascunho'));
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $idUsuario = auth()->id();
+        $validado = $request->validate([
             'nm_ambiente'  => 'required|string|max:60',
             'ds_descricao' => 'nullable|string',
             'ds_icone'     => 'nullable|string|max:30',
+            'ids_topicos' => 'sometimes|array',
+            'ids_topicos.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('tb_topico', 'id_topico')->where('id_usuario', $idUsuario),
+            ],
         ]);
-
-        $idUsuario = auth()->id();
 
         $nomeLimpo = mb_substr(trim($request->input('nm_ambiente')), 0, 60);
         $idRascunho = session('rascunho_ambiente_id');
@@ -101,19 +112,19 @@ class AmbienteController extends Controller
             'ds_descricao' => $request->input('ds_descricao'),
         ];
 
-        // Atualiza o rascunho se estiver no meio do fluxo de upload, ou cria um novo registro único
-        if ($idRascunho && DB::table('tb_ambiente_estudo')
-            ->where('id_ambiente', $idRascunho)
-            ->where('id_usuario', $idUsuario)
-            ->exists()) {
-            DB::table('tb_ambiente_estudo')
-                ->where('id_ambiente', $idRascunho)
-                ->where('id_usuario', $idUsuario)
-                ->update($dados);
-            $idAmbiente = $idRascunho;
-        } else {
-            $idAmbiente = DB::table('tb_ambiente_estudo')->insertGetId($dados);
-        }
+        $idAmbiente = DB::transaction(function () use ($request, $idRascunho, $dados, $validado) {
+            $ambientes = $request->user()->ambientesEstudo();
+            $ambiente = $idRascunho ? $ambientes->lockForUpdate()->find($idRascunho) : null;
+            if ($ambiente === null) {
+                $ambiente = $ambientes->create($dados);
+            } else {
+                $ambiente->update($dados);
+            }
+
+            $ambiente->topicos()->sync($validado['ids_topicos'] ?? []);
+
+            return $ambiente->id_ambiente;
+        });
 
         // Salva o ícone escolhido vinculado ao ID do ambiente no JSON local
         $icones = json_decode(Storage::disk('local')->get('icones_ambientes.json') ?? '{}', true);

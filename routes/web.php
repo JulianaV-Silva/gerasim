@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AmbienteController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DisciplinaController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\QuestaoController;
 use App\Http\Controllers\SimuladoController;
@@ -30,8 +31,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/ambientes/{id}/cancelar', [AmbienteController::class, 'cancelarRascunho'])->name('ambientes.cancelar');
     Route::delete('/ambientes/{id}', [AmbienteController::class, 'destroy'])->name('ambientes.destroy');
 
-    Route::get('/disciplinas', [MaterialController::class, 'index'])->name('disciplinas.index');
+    Route::get('/disciplinas', [DisciplinaController::class, 'index'])->name('disciplinas.index');
     Route::view('/disciplinas/criar', 'disciplinas.create')->name('disciplinas.create');
+    Route::post('/disciplinas', [DisciplinaController::class, 'store'])->name('disciplinas.store');
 
     Route::get('/materiais/enviar', [MaterialController::class, 'create'])->name('materiais.create');
     Route::post('/materiais', [MaterialController::class, 'store'])->name('materiais.store');

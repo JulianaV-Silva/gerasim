@@ -23,11 +23,25 @@
     <form class="gs-card" action="{{ route('materiais.store') }}" method="POST" enctype="multipart/form-data">
       @csrf
       <div class="mb-3">
-        <label class="form-label" for="up-disc">Disciplina do material</label>
-        <select id="up-disc" name="id_ambiente" class="form-select" required>
+        <label class="form-label" for="up-ambiente">Ambiente de estudo</label>
+        <select id="up-ambiente" name="id_ambiente" class="form-select" required>
           @foreach($ambientes as $amb)
-            <option value="{{ $amb->id_ambiente }}" @selected($amb->id_ambiente == ($idAmbienteSelecionado ?? 0))>
+            <option value="{{ $amb->id_ambiente }}" @selected($amb->id_ambiente == old('id_ambiente', $idAmbienteSelecionado))>
               {{ $amb->nm_ambiente }}
+            </option>
+          @endforeach
+        </select>
+        @if($ambientes->isEmpty())
+          <a href="{{ route('ambientes.create') }}" class="small">Crie um ambiente para enviar arquivos.</a>
+        @endif
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="up-disc">Disciplina (opcional)</label>
+        <select id="up-disc" name="id_disciplina" class="form-select">
+          <option value="">Sem disciplina</option>
+          @foreach($disciplinas as $disciplina)
+            <option value="{{ $disciplina->id_disciplina }}" @selected($disciplina->id_disciplina == old('id_disciplina', $idDisciplinaSelecionada))>
+              {{ $disciplina->nm_disciplina }}
             </option>
           @endforeach
         </select>
@@ -51,7 +65,7 @@
       <x-alert type="info" icon="sparkles" class="mt-3">
         Depois do envio, a IA lê o material e sugere os tópicos. Você revisa a lista antes de usá-la nos ambientes.
       </x-alert>
-      <button type="submit" class="btn btn-gs w-100 mt-3">
+      <button type="submit" class="btn btn-gs w-100 mt-3" @disabled($ambientes->isEmpty())>
         <x-icon name="sparkles" /> Enviar e extrair tópicos com IA
       </button>
     </form>

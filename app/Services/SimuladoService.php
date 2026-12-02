@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AmbienteEstudo;
 use App\Models\Questao;
+use App\Models\Topico;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -24,6 +25,7 @@ class SimuladoService
     ): void {
         DB::transaction(function () use ($idMaterial, $topicos, $caminhosArquivos, $idsMateriaisLote) {
             $material = DB::table('tb_material')->where('id_material', $idMaterial)->firstOrFail();
+            $idUsuario = AmbienteEstudo::findOrFail($material->id_ambiente)->id_usuario;
             $topicosPorId = [];
 
             foreach ($topicos as $t) {
@@ -32,20 +34,14 @@ class SimuladoService
                     continue;
                 }
 
-                $existe = DB::table('tb_topico')
+                $topico = Topico::doUsuario($idUsuario)
                     ->whereRaw('LOWER(nm_topico) = ?', [mb_strtolower($nome)])
-                    ->first();
+                    ->first() ?? Topico::firstOrCreate(
+                        ['id_usuario' => $idUsuario, 'nm_topico' => $nome],
+                        ['ds_descricao' => $t['ds_descricao'] ?? null]
+                    );
 
-                if ($existe) {
-                    $idTopico = $existe->id_topico;
-                } else {
-                    $idTopico = DB::table('tb_topico')->insertGetId([
-                        'nm_topico'    => $nome,
-                        'ds_descricao' => $t['ds_descricao'] ?? '',
-                    ]);
-                }
-
-                $topicosPorId[$idTopico] = $nome;
+                $topicosPorId[$topico->id_topico] = $topico->nm_topico;
             }
 
             if ($topicosPorId === []) {
@@ -93,12 +89,12 @@ class SimuladoService
         int $qtdQuestoes,
         ?array $distribuicao = null
     ): int {
-        $topicos = DB::table('tb_topico')->whereIn('id_topico', $idsTopicos)->pluck('nm_topico', 'id_topico')->all();
-        if ($topicos === []) {
-            throw new Exception('Nenhum tópico válido foi encontrado para gerar o simulado.');
+        $idUsuario = AmbienteEstudo::findOrFail($idAmbiente)->id_usuario;
+        $topicos = Topico::doUsuario($idUsuario)->whereKey($idsTopicos)->pluck('nm_topico', 'id_topico')->all();
+        if ($topicos === [] || count($topicos) !== count(array_unique($idsTopicos))) {
+            throw new Exception('Selecione apenas tópicos disponíveis na sua conta.');
         }
 
-        $idUsuario = AmbienteEstudo::findOrFail($idAmbiente)->id_usuario;
         $banco = Questao::visiveisPara($idUsuario)
             ->comAlternativasValidas()
             ->whereIn('id_topico', array_keys($topicos));

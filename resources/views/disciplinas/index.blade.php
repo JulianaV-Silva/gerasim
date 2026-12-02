@@ -11,31 +11,42 @@
   </div>
 </div>
 
-<div class="row g-3">
-  @forelse($ambientes as $ambiente)
-    <div class="col-md-6 col-xl-4">
-      <div class="gs-card h-100 d-flex flex-column gap-3">
-        <div class="d-flex gap-3 align-items-center">
-          <div class="gs-icon-tile t-indigo"><x-icon name="book" class="ic-lg" /></div>
+@if($disciplinas->isNotEmpty())
+  <div class="row g-3 mb-4">
+    @foreach($disciplinas as $disciplina)
+      <div class="col-md-6 col-xl-4">
+        <div class="gs-card h-100 d-flex flex-column gap-3">
           <div>
-            <h3 class="h6 m-0">{{ $ambiente->nm_ambiente }}</h3>
-            <div class="small text-muted-gs">{{ $ambiente->materiais->count() }} materiais</div>
+            <h2 class="h6 mb-1">{{ $disciplina->nm_disciplina }}</h2>
+            @if($disciplina->ds_descricao)
+              <p class="small text-muted-gs mb-0">{{ $disciplina->ds_descricao }}</p>
+            @endif
           </div>
+          @include('disciplinas.materiais', ['materiais' => $disciplina->materiais])
+          <a href="{{ route('materiais.create', ['disciplina' => $disciplina->id_disciplina]) }}" class="btn btn-gs-outline btn-sm mt-auto align-self-start"><x-icon name="upload" class="ic-sm" />Enviar material</a>
         </div>
-        @forelse($ambiente->materiais as $material)
-          <a href="{{ route('materiais.topicos', ['id' => $material->id_material]) }}" class="gs-file text-reset py-2">
-            <span class="gs-ext">{{ strtoupper(pathinfo($material->ds_caminho_arquivo, PATHINFO_EXTENSION)) }}</span>
-            <span class="meta"><span class="name d-block small">{{ $material->nm_material }}</span></span>
-            <span @class(['gs-chip', 'gs-chip-ok' => $material->fl_processamento])>{{ $material->fl_processamento ? 'Revisado' : 'Pendente de revisão' }}</span>
-          </a>
-        @empty
-          <p class="small text-muted-gs mb-0">Nenhum material neste ambiente.</p>
-        @endforelse
-        <a href="{{ route('materiais.create', ['ambiente' => $ambiente->id_ambiente]) }}" class="btn btn-gs-outline btn-sm mt-auto align-self-start"><x-icon name="upload" class="ic-sm" />Enviar material</a>
       </div>
-    </div>
-  @empty
-    <div class="col-12"><p class="gs-card">Crie um ambiente de estudo para organizar seus materiais. <a href="{{ route('ambientes.create') }}">Novo ambiente</a></p></div>
-  @endforelse
-</div>
+    @endforeach
+  </div>
+@endif
+
+@if($ambientes->isNotEmpty())
+  <h2 class="h5 mb-3">Materiais sem disciplina</h2>
+  <div class="row g-3">
+    @foreach($ambientes as $ambiente)
+      <div class="col-md-6 col-xl-4">
+        <div class="gs-card h-100 d-flex flex-column gap-3">
+          <div class="d-flex gap-3 align-items-center">
+            <div class="gs-icon-tile t-indigo"><x-icon name="book" class="ic-lg" /></div>
+            <h3 class="h6 m-0">{{ $ambiente->nm_ambiente }}</h3>
+          </div>
+          @include('disciplinas.materiais', ['materiais' => $ambiente->materiais])
+          <a href="{{ route('materiais.create', ['ambiente' => $ambiente->id_ambiente]) }}" class="btn btn-gs-outline btn-sm mt-auto align-self-start"><x-icon name="upload" class="ic-sm" />Enviar material</a>
+        </div>
+      </div>
+    @endforeach
+  </div>
+@elseif($disciplinas->isEmpty())
+  <p class="gs-card">Crie um ambiente para organizar seus materiais. <a href="{{ route('ambientes.create') }}">Novo ambiente</a></p>
+@endif
 @endsection

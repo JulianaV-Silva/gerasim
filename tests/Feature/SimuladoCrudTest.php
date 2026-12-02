@@ -312,8 +312,9 @@ class SimuladoCrudTest extends TestCase
 
     public function test_generation_does_not_reuse_questions_from_another_user(): void
     {
-        $context = $this->createSimuladoContext();
-        $outroAmbiente = $this->createOutroUsuario()->ambientesEstudo()->create([
+        $this->createSimuladoContext();
+        $outroUsuario = $this->createOutroUsuario();
+        $outroAmbiente = $outroUsuario->ambientesEstudo()->create([
             'nm_ambiente' => 'Outro ambiente',
         ]);
         $this->mock(ApiService::class)
@@ -322,9 +323,14 @@ class SimuladoCrudTest extends TestCase
             ->with('material.pdf', ['Tópico de teste'], 1)
             ->andThrow(new \RuntimeException('IA indisponível'));
 
+        $topicoDaOutraConta = DB::table('tb_topico')->insertGetId([
+            'id_usuario' => $outroUsuario->id_usuario,
+            'nm_topico' => 'Tópico de teste',
+        ]);
+
         $this->expectExceptionMessage('não há questões salvas');
         $this->app->make(SimuladoService::class)->criarSimuladoComIA(
-            $outroAmbiente->id_ambiente, 'Outro simulado', [$context['topico']], 'material.pdf', 1,
+            $outroAmbiente->id_ambiente, 'Outro simulado', [$topicoDaOutraConta], 'material.pdf', 1,
         );
     }
 
@@ -404,7 +410,10 @@ class SimuladoCrudTest extends TestCase
     {
         $context = $this->createSimuladoContext();
         $this->actingAs($context['usuario']);
-        $outroTopico = DB::table('tb_topico')->insertGetId(['nm_topico' => 'Tópico excluído da distribuição']);
+        $outroTopico = DB::table('tb_topico')->insertGetId([
+            'id_usuario' => $context['usuario']->id_usuario,
+            'nm_topico' => 'Tópico excluído da distribuição',
+        ]);
         $this->mock(ApiService::class)->shouldReceive('gerarQuestoes')->once()
             ->withArgs(fn ($arquivo, $nomes, $total, $metas) =>
                 $nomes === ['Tópico de teste'] && $total === 1 && $metas === ['Tópico de teste' => 1]
@@ -479,7 +488,10 @@ class SimuladoCrudTest extends TestCase
         $context = $this->createSimuladoContext();
         $this->actingAs($context['usuario']);
         $id = $context['simulado'];
-        $outroTopico = DB::table('tb_topico')->insertGetId(['nm_topico' => 'Tópico de metadado antigo']);
+        $outroTopico = DB::table('tb_topico')->insertGetId([
+            'id_usuario' => $context['usuario']->id_usuario,
+            'nm_topico' => 'Tópico de metadado antigo',
+        ]);
         DB::table('tb_simulado_topico')->where('id_simulado', $id)->update(['id_topico' => $outroTopico]);
 
         $editar = route('simulados.edit', ['id' => $id]);
@@ -613,6 +625,103 @@ class SimuladoCrudTest extends TestCase
             ->assertDontSee('Tópico de teste');
     }
 
+    public function test_discipline_is_saved_preselected_for_upload_and_visible_only_to_its_owner(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        Storage::fake('public');
+        $this->mock(ApiService::class)->shouldReceive('extrairTopicos')->once()
+            ->andReturn([['nm_topico' => 'Tópico sugerido']]);
+
+        $resposta = $this->post(route('disciplinas.store'), [
+            'nm_disciplina' => 'Redação',
+            'ds_descricao' => 'Revisão de textos',
+        ]);
+        $disciplina = $context['usuario']->disciplinas()->firstOrFail();
+        $this->assertSame('Revisão de textos', $disciplina->ds_descricao);
+        $envio = route('materiais.create', ['disciplina' => $disciplina->id_disciplina]);
+        $resposta->assertRedirect($envio);
+        $this->get($envio)->assertOk()->assertViewHas('idDisciplinaSelecionada', $disciplina->id_disciplina);
+
+        $this->post(route('materiais.store'), [
+            'id_ambiente' => $context['ambiente'],
+            'id_disciplina' => $disciplina->id_disciplina,
+            'arquivos' => [UploadedFile::fake()->createWithContent('redacao.txt', 'Material de redação')],
+        ])->assertRedirect();
+        $this->assertDatabaseHas('tb_material', [
+            'id_disciplina' => $disciplina->id_disciplina,
+            'nm_material' => 'redacao.txt',
+        ]);
+        $this->get(route('disciplinas.index'))->assertOk()->assertSee('Redação')->assertSee('redacao.txt');
+
+        $outro = $this->createOutroUsuario();
+        $ambienteDoOutro = $outro->ambientesEstudo()->create(['nm_ambiente' => 'Outro ambiente']);
+        $this->actingAs($outro)->get(route('disciplinas.index'))->assertOk()->assertDontSee('Redação')->assertDontSee('redacao.txt');
+        $this->get($envio)->assertOk()->assertViewHas('idDisciplinaSelecionada', fn ($id) => $id === null);
+        $this->post(route('materiais.store'), [
+            'id_ambiente' => $ambienteDoOutro->id_ambiente,
+            'id_disciplina' => $disciplina->id_disciplina,
+            'arquivos' => [UploadedFile::fake()->createWithContent('outro.txt', 'Outro arquivo')],
+        ])->assertSessionHasErrors('id_disciplina');
+    }
+
+    public function test_environment_saves_its_topics_and_suggests_them_when_creating_an_exam(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        Storage::fake('local');
+        DB::table('tb_topico')->insert([
+            'id_usuario' => $context['usuario']->id_usuario,
+            'nm_topico' => 'Tópico não selecionado',
+        ]);
+
+        $dados = ['nm_ambiente' => 'Meu ambiente com tópicos', 'ids_topicos' => [$context['topico']]];
+        $this->post(route('ambientes.store'), [...$dados, 'acao' => 'enviar_material'])->assertRedirect();
+        $idAmbiente = $context['usuario']->ambientesEstudo()->where('nm_ambiente', $dados['nm_ambiente'])->value('id_ambiente');
+        $this->assertDatabaseHas('tb_ambiente_topico', ['id_ambiente' => $idAmbiente, 'id_topico' => $context['topico']]);
+
+        $this->get(route('ambientes.create', ['retornando' => 1]))
+            ->assertOk()->assertViewHas('idsTopicosRascunho', [$context['topico']]);
+        $this->post(route('ambientes.store'), [...$dados, 'acao' => 'salvar'])->assertRedirect(route('ambientes.index'));
+        $this->assertDatabaseCount('tb_ambiente_estudo', 2);
+
+        $this->get(route('ambientes.show', ['id' => $idAmbiente]))
+            ->assertOk()->assertSee('Tópico de teste')->assertDontSee('Tópico não selecionado');
+        $this->get(route('simulados.create', ['ambiente' => $idAmbiente]))
+            ->assertOk()->assertViewHas('idsTopicosSugeridos', [$context['topico']]);
+    }
+
+    public function test_account_catalog_hides_topics_from_other_users_and_topics_without_an_owner(): void
+    {
+        $context = $this->createSimuladoContext();
+        $outroUsuario = $this->createOutroUsuario();
+        $outroTopico = DB::table('tb_topico')->insertGetId([
+            'id_usuario' => $outroUsuario->id_usuario,
+            'nm_topico' => 'Tópico da outra conta',
+        ]);
+        DB::table('tb_topico')->insert(['nm_topico' => 'Tópico legado sem vínculo']);
+
+        $this->actingAs($context['usuario']);
+        foreach (['ambientes.create', 'simulados.create', 'questoes.index'] as $rota) {
+            $this->get(route($rota))->assertOk()
+                ->assertSee('Tópico de teste')
+                ->assertDontSee('Tópico da outra conta')
+                ->assertDontSee('Tópico legado sem vínculo');
+        }
+        $this->post(route('ambientes.store'), [
+            'nm_ambiente' => 'Ambiente da conta',
+            'ids_topicos' => [$outroTopico],
+        ])->assertSessionHasErrors('ids_topicos.0');
+        $this->mock(ApiService::class)->shouldNotReceive('gerarQuestoes');
+        $this->postJson(route('api.simulados.store'), [
+            'id_ambiente' => $context['ambiente'],
+            'id_material' => $context['material'],
+            'nm_simulado' => 'Simulado da conta',
+            'ids_topicos' => [$outroTopico],
+            'qtd_questoes' => 1,
+        ])->assertUnprocessable()->assertJsonValidationErrors('ids_topicos.0');
+    }
+
     private function questaoGerada(string $topico): array
     {
         return [
@@ -651,6 +760,7 @@ class SimuladoCrudTest extends TestCase
             'ds_caminho_arquivo' => 'materiais/teste.pdf',
         ]);
         $idTopico = DB::table('tb_topico')->insertGetId([
+            'id_usuario' => $idUsuario,
             'nm_topico' => 'Tópico de teste',
         ]);
         $idSimulado = DB::table('tb_simulado')->insertGetId([

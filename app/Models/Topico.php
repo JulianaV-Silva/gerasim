@@ -15,13 +15,19 @@ class Topico extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'id_usuario',
         'nm_topico',
         'ds_descricao',
     ];
 
+    public function scopeDoUsuario(Builder $query, int $idUsuario): Builder
+    {
+        return $query->where('tb_topico.id_usuario', $idUsuario);
+    }
+
     public function scopeComQuantidadeDeQuestoes(Builder $query, int $idUsuario): Builder
     {
-        return $query->withCount([
+        return $query->doUsuario($idUsuario)->withCount([
             'questoes as qtd_questoes' => fn (Builder $questoes) => $questoes
                 ->visiveisPara($idUsuario)
                 ->comAlternativasValidas()

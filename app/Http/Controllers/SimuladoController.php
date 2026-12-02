@@ -20,12 +20,14 @@ class SimuladoController extends Controller
 
     public function create(Request $request)
     {
-        $ambientes = DB::table('tb_ambiente_estudo')
-            ->where('id_usuario', auth()->id())
-            ->get();
-        $idAmbiente = $request->query('ambiente', $ambientes->first()->id_ambiente ?? null);
+        $ambientes = $request->user()->ambientesEstudo()->with('topicos')->get();
+        $ambienteSelecionado = $ambientes->firstWhere('id_ambiente', $request->integer('ambiente')) ?? $ambientes->first();
+        $idAmbiente = $ambienteSelecionado?->id_ambiente;
 
         $topicos = Topico::comQuantidadeDeQuestoes(auth()->id())->get();
+        $idsTopicosSugeridos = $ambienteSelecionado?->topicos->isNotEmpty()
+            ? $ambienteSelecionado->topicos->modelKeys()
+            : $topicos->modelKeys();
 
         $materiais = DB::table('tb_material')
             ->join('tb_ambiente_estudo', 'tb_material.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
@@ -34,7 +36,7 @@ class SimuladoController extends Controller
             ->orderBy('tb_ambiente_estudo.nm_ambiente')
             ->get();
 
-        return view('simulados.create', compact('ambientes', 'idAmbiente', 'topicos', 'materiais'));
+        return view('simulados.create', compact('ambientes', 'idAmbiente', 'topicos', 'materiais', 'idsTopicosSugeridos'));
     }
 
     public function index()
@@ -63,7 +65,12 @@ class SimuladoController extends Controller
             ],
             'nm_simulado' => 'required|string|max:100',
             'ids_topicos' => 'required|array|min:1',
-            'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
+            'ids_topicos.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('tb_topico', 'id_topico')->where('id_usuario', auth()->id()),
+            ],
             'qtd_questoes' => 'required|integer|min:1|max:50',
             'distribuicao' => 'sometimes|array|min:1',
             'distribuicao.*' => 'required|integer|min:0|max:50',
@@ -132,7 +139,12 @@ class SimuladoController extends Controller
             ],
             'nm_simulado' => 'required|string|max:100',
             'ids_topicos' => 'sometimes|array',
-            'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
+            'ids_topicos.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('tb_topico', 'id_topico')->where('id_usuario', auth()->id()),
+            ],
         ]);
 
         $simulado = Simulado::with('topicosDasQuestoes')->doUsuario(auth()->id())

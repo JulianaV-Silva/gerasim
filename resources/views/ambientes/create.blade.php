@@ -65,8 +65,8 @@
     <div class="gs-card">
       <div class="gs-card-head mb-2">
         <div>
-          <h2 class="gs-card-title">Tópicos disponíveis no banco</h2>
-          <div class="small text-muted-gs">Tópicos extraídos dos seus materiais enviados.</div>
+          <h2 class="gs-card-title">Tópicos do ambiente</h2>
+          <div class="small text-muted-gs">Escolha tópicos do seu banco para este ambiente.</div>
         </div>
         <button type="submit" name="acao" value="enviar_material" class="btn btn-gs-outline btn-sm">
           <x-icon name="upload" class="ic-sm" />Enviar material
@@ -78,7 +78,8 @@
       @else
         <div class="gs-topic-pick mt-3">
           @foreach($topicos as $topico)
-            <input type="checkbox" id="et{{ $topico->id_topico }}" name="ids_topicos[]" value="{{ $topico->id_topico }}">
+            <input type="checkbox" id="et{{ $topico->id_topico }}" name="ids_topicos[]" value="{{ $topico->id_topico }}"
+              @checked(in_array($topico->id_topico, (array) old('ids_topicos', $idsTopicosRascunho)))>
             <label for="et{{ $topico->id_topico }}">
               <x-icon name="check" class="ic-sm tick" />{{ $topico->nm_topico }}
               <span class="n">· {{ $topico->qtd_questoes }} questões</span>

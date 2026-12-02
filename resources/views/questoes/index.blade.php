@@ -22,9 +22,9 @@
     </div>
 
     <div class="col-6 col-md-3">
-      <label class="form-label" for="qb-disc">Disciplina</label>
+      <label class="form-label" for="qb-disc">Ambiente</label>
       <select id="qb-disc" name="disciplina" class="form-select" onchange="this.form.submit()">
-        <option value="">Todas</option>
+        <option value="">Todos</option>
         @foreach($ambientes as $amb)
           <option value="{{ $amb->id_ambiente }}" @selected(request('disciplina') == $amb->id_ambiente)>
             {{ $amb->nm_ambiente }}

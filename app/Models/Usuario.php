@@ -46,4 +46,9 @@ class Usuario extends Authenticatable
     {
         return $this->hasMany(AmbienteEstudo::class, 'id_usuario', 'id_usuario');
     }
+
+    public function disciplinas(): HasMany
+    {
+        return $this->hasMany(Disciplina::class, 'id_usuario');
+    }
 }
