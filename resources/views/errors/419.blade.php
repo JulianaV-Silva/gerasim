@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('title', 'Sessão expirada')
+@section('code', '419')
+@section('heading', 'Formulário expirado')
+@section('message', 'Sua sessão expirou por inatividade. Volte, recarregue a página e tente enviar novamente.')

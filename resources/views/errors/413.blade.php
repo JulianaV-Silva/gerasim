@@ -1,0 +1,5 @@
+@extends('errors.layout')
+@section('title', 'Arquivo muito grande')
+@section('code', '413')
+@section('heading', 'Arquivo grande demais')
+@section('message', 'O total de arquivos enviados ultrapassou o limite suportado pelo servidor. Tente enviar arquivos menores ou em menor quantidade.')
