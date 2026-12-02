@@ -38,7 +38,8 @@ class GeminiApiTest extends TestCase
         $resultado = app(ApiService::class)->gerarQuestoes(
             Storage::disk('local')->path('referencias.txt'),
             ['Banco de dados'],
-            1
+            1,
+            ['Banco de dados' => 1]
         );
 
         $this->assertSame('O que é uma chave primária?', $resultado[0]['ds_enunciado']);
@@ -48,6 +49,7 @@ class GeminiApiTest extends TestCase
             && $request->url() === self::URL.'/models/gemini-3.5-flash-lite:generateContent'
             && $request->hasHeader('x-goog-api-key', 'test-key')
             && $request['contents'][0]['parts'][0]['inline_data']['data'] === base64_encode('Material para revisão')
+            && str_contains($request['contents'][0]['parts'][1]['text'], '{"Banco de dados":1}')
             && $request['generationConfig']['responseMimeType'] === 'application/json'
             && !isset($request['generationConfig']['thinkingConfig'])
         );

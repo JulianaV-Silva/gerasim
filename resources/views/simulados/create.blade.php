@@ -57,7 +57,7 @@
         </div>
         <div class="col-md-6">
           <label class="form-label" for="sim-total">Total de questões</label>
-          <input id="sim-total" name="qtd_questoes" type="number" min="1" max="50" class="form-control tnum" value="{{ old('qtd_questoes', 5) }}" required oninput="atualizarResumo()">
+          <input id="sim-total" name="qtd_questoes" type="number" min="1" max="50" class="form-control tnum" value="{{ old('qtd_questoes', 5) }}" required>
           @error('qtd_questoes')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
         </div>
       </div>
@@ -70,7 +70,7 @@
       <div class="gs-topic-pick my-3" id="sim-topics">
         @forelse($topicos as $t)
           <input type="checkbox" id="st{{ $t->id_topico }}" name="ids_topicos[]" value="{{ $t->id_topico }}" data-topic="{{ $t->nm_topico }}" data-bank="{{ $t->qtd_questoes }}"
-            @checked(in_array($t->id_topico, old('ids_topicos', $topicos->pluck('id_topico')->all()))) onchange="atualizarResumo()">
+            @checked(in_array($t->id_topico, (array) old('ids_topicos', $topicos->pluck('id_topico')->all())))>
           <label for="st{{ $t->id_topico }}">
             <x-icon name="check" class="ic-sm tick" />{{ $t->nm_topico }} <span class="n">· {{ $t->qtd_questoes }} no banco</span>
           </label>
@@ -79,14 +79,16 @@
         @endforelse
       </div>
       @error('ids_topicos')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-      <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" role="switch" id="sim-custom"><label class="form-check-label fw-semibold text-dark" for="sim-custom">Definir quantas questões por tópico</label></div>
-      <div id="sim-dist" class="d-flex flex-column gap-2 mt-3"></div>
+      <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" role="switch" id="sim-custom" aria-controls="sim-dist" @checked(!empty(old('distribuicao')))><label class="form-check-label fw-semibold text-dark" for="sim-custom">Definir quantas questões por tópico</label></div>
+      <div id="sim-dist" class="d-none flex-column gap-2 mt-3" data-distribuicao="{{ json_encode((array) old('distribuicao', [])) }}"></div>
+      @error('distribuicao')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+      @error('distribuicao.*')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
       <div id="sim-dist-alert" class="mt-3"></div>
     </div>
   </div>
   <div class="col-lg-4">
     <div class="gs-card position-sticky" style="top:1rem">
-      <h2 class="gs-card-title mb-3">Como o simulado será montado</h2>
+      <h2 class="gs-card-title mb-3">Estimativa do simulado</h2>
       <div class="d-flex align-items-center gap-3 mb-2">
         <div class="gs-icon-tile t-soft">
           <x-icon name="database" />
@@ -136,20 +138,5 @@ function filtrarMateriais() {
 ambienteSimulado.addEventListener('change', filtrarMateriais);
 filtrarMateriais();
 
-function atualizarResumo() {
-  const total = parseInt(document.getElementById('sim-total').value) || 0;
-  let bancoDisponivel = 0;
-  document.querySelectorAll('#sim-topics input[type="checkbox"]:checked').forEach(cb => {
-    bancoDisponivel += parseInt(cb.dataset.bank) || 0;
-  });
-  const reaproveitadas = Math.min(total, bancoDisponivel);
-  const novasIa = Math.max(0, total - reaproveitadas);
-  const pct = total > 0 ? Math.round((reaproveitadas / total) * 100) : 0;
-
-  document.getElementById('sum-reuse').textContent = reaproveitadas;
-  document.getElementById('sum-new').textContent = novasIa;
-  document.getElementById('sum-bar').style.width = pct + '%';
-}
-document.addEventListener('DOMContentLoaded', atualizarResumo);
 </script>
 @endsection

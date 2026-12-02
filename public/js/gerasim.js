@@ -41,65 +41,81 @@
   const tpAll = $('#tp-all');
   if (tpAll) tpAll.addEventListener('change', () => $$('#tp-list input').forEach(i => { i.checked = tpAll.checked; }));
 
-  /* ---------- Criar simulado: distribuição por tópico + reaproveitamento ----------
-     Cada checkbox de tópico tem data-bank = questões já existentes no banco.
-     Faltando questões, só a diferença vai para a IA (a regra real fica no backend). */
+  /* ---------- Criar simulado ---------- */
   const simTopicsBox = $('#sim-topics');
   if (simTopicsBox) {
-    const distVals = {};
-    const simTopics = () => $$('#sim-topics input:checked').map(i => ({
-      id: i.value,
-      name: i.dataset.topic,
-      bank: +i.dataset.bank
+    const custom = $('#sim-custom');
+    const totalInput = $('#sim-total');
+    const distBox = $('#sim-dist');
+    const distVals = JSON.parse(distBox.dataset.distribuicao);
+    const total = () => Math.max(0, Number(totalInput.value) || 0);
+    const simTopics = () => $$('input:checked', simTopicsBox).map(input => ({
+      id: input.value,
+      name: input.dataset.topic,
+      bank: Number(input.dataset.bank)
     }));
-    const renderDist = () => {
-      const custom = $('#sim-custom').checked, box = $('#sim-dist');
+
+    const atualizarResumo = () => {
       const topics = simTopics();
-      const total = Math.max(0, +$('#sim-total').value || 0);
-      const base = topics.length ? Math.floor(total / topics.length) : 0;
-      let remainder = topics.length ? total - base * topics.length : 0;
+      const quantidade = total();
+      const selecionadas = topics.map(t => Number(distVals[t.id]) || 0);
+      const soma = custom.checked ? selecionadas.reduce((a, b) => a + b, 0) : quantidade;
+      const reaproveitadas = custom.checked
+        ? topics.reduce((sum, t, i) => sum + Math.min(selecionadas[i], t.bank), 0)
+        : Math.min(quantidade, topics.reduce((sum, t) => sum + t.bank, 0));
+      const novas = Math.max(0, soma - reaproveitadas);
 
-      topics.forEach(t => {
-        distVals[t.id] = base + (remainder-- > 0 ? 1 : 0);
-      });
+      $('#sum-reuse').textContent = reaproveitadas;
+      $('#sum-new').textContent = novas;
+      $('#sum-bar').style.width = (soma ? reaproveitadas / soma * 100 : 0) + '%';
+      $('#sum-note').textContent = 'As questões disponíveis no banco são reaproveitadas primeiro.';
 
-      box.hidden = !custom;
-      box.innerHTML = topics.map(t => {
-        const id = 'dist-' + t.id;
-        return `<div class="d-flex align-items-center gap-3 p-2 px-3 rounded-4" style="background:#fafaff">
-          <label class="flex-grow-1 fw-semibold text-dark" for="${id}">${esc(t.name)}<span class="d-block small fw-normal text-muted-gs">${t.bank} no banco</span></label>
-          <input id="${id}" name="distribuicao[${t.id}]" data-topic="${t.id}" type="number" min="0" max="50" class="form-control tnum text-center" style="width:5.5rem" value="${distVals[t.id]}"></div>`;
-      }).join('');
-      calc();
-    };
-    const calc = () => {
-      const total = Math.max(0, +$('#sim-total').value || 0), custom = $('#sim-custom').checked, topics = simTopics();
-      const alloc = {};
-      if (custom) topics.forEach(t => { alloc[t.id] = +(distVals[t.id] ?? 0); });
-      else if (topics.length) {
-        const base = Math.floor(total / topics.length); let rest = total - base * topics.length;
-        topics.forEach(t => { alloc[t.id] = base + (rest-- > 0 ? 1 : 0); });
+      let aviso = '';
+      if (!topics.length) {
+        aviso = 'Selecione pelo menos um tópico.';
+      } else if (custom.checked && soma !== quantidade) {
+        aviso = `A distribuição soma ${soma} questões. Ajuste os números para somar ${quantidade}.`;
       }
-      let reuse = 0, fresh = 0, sum = 0;
-      topics.forEach(t => { const n = alloc[t.id] || 0; sum += n; const r = Math.min(n, t.bank); reuse += r; fresh += n - r; });
-      $('#sum-reuse').textContent = reuse;
-      $('#sum-new').textContent = fresh;
-      $('#sum-bar').style.width = (sum ? reuse / sum * 100 : 0) + '%';
-      const ok = !custom || sum === total;
-      const icon = '<svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>';
-      $('#sim-dist-alert').innerHTML = !topics.length
-        ? `<div class="gs-alert gs-alert-bad">${icon}<div>Selecione pelo menos um tópico.</div></div>`
-        : ok ? '' : `<div class="gs-alert gs-alert-bad">${icon}<div>A distribuição soma <strong>${sum}</strong> questões, mas o total é <strong>${total}</strong>. Ajuste os números para somar ${total}.</div></div>`;
-      $('#sim-submit').disabled = !ok || !topics.length;
-      $('#sum-note').textContent = fresh
-        ? `A IA será chamada só para ${fresh} ${fresh === 1 ? 'questão' : 'questões'}; o restante vem do banco.`
-        : 'Todas as questões já existem no banco. A IA não será chamada.';
+      const alertBox = $('#sim-dist-alert');
+      alertBox.textContent = aviso;
+      alertBox.classList.toggle('gs-alert', Boolean(aviso));
+      alertBox.classList.toggle('gs-alert-bad', Boolean(aviso));
+      $('#sim-submit').disabled = Boolean(aviso);
     };
-    simTopicsBox.addEventListener('change', renderDist);
-    $('#sim-custom').addEventListener('change', renderDist);
-    $('#sim-total').addEventListener('input', renderDist);
-    $('#sim-dist').addEventListener('input', e => { if (e.target.dataset.topic) { distVals[e.target.dataset.topic] = +e.target.value || 0; calc(); } });
-    renderDist();
+
+    const renderDistribuicao = () => {
+      distBox.classList.toggle('d-none', !custom.checked);
+      distBox.classList.toggle('d-flex', custom.checked);
+      distBox.replaceChildren();
+
+      if (custom.checked) {
+        const topics = simTopics();
+        const temDistribuicao = topics.some(t => Object.hasOwn(distVals, t.id));
+        const base = topics.length ? Math.floor(total() / topics.length) : 0;
+        const resto = topics.length ? total() % topics.length : 0;
+
+        distBox.innerHTML = topics.map((t, i) => {
+          if (!Object.hasOwn(distVals, t.id)) {
+            distVals[t.id] = temDistribuicao ? 0 : base + Number(i < resto);
+          }
+          const id = 'dist-' + t.id;
+          return `<div class="d-flex align-items-center gap-3 p-2 px-3 rounded-4" style="background:#fafaff">
+            <label class="flex-grow-1 fw-semibold text-dark" for="${id}">${esc(t.name)}<span class="d-block small fw-normal text-muted-gs">${t.bank} no banco</span></label>
+            <input id="${id}" name="distribuicao[${t.id}]" data-topic="${t.id}" type="number" min="0" max="50" required class="form-control tnum text-center" style="width:5.5rem" value="${Number(distVals[t.id]) || 0}"></div>`;
+        }).join('');
+      }
+
+      atualizarResumo();
+    };
+
+    simTopicsBox.addEventListener('change', renderDistribuicao);
+    custom.addEventListener('change', renderDistribuicao);
+    totalInput.addEventListener('input', atualizarResumo);
+    distBox.addEventListener('input', event => {
+      distVals[event.target.dataset.topic] = event.target.value;
+      atualizarResumo();
+    });
+    renderDistribuicao();
   }
 
   /* ---------- Resolver simulado ----------

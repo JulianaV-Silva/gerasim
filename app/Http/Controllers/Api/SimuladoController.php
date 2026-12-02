@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SimuladoController extends Controller
 {
@@ -19,13 +20,13 @@ class SimuladoController extends Controller
 
     public function index()
     {
-        $simulados = Simulado::with(['ambienteEstudo', 'topicos'])
+        $simulados = Simulado::with(['ambienteEstudo', 'topicosDasQuestoes'])
             ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->orderByDesc('dt_criacao')
             ->paginate(15);
 
-        return response()->json($simulados);
+        return response()->json($simulados->through($this->paraResposta(...)));
     }
 
     public function store(Request $request)
@@ -65,27 +66,32 @@ class SimuladoController extends Controller
             ], 503);
         }
 
-        $simulado = Simulado::with(['ambienteEstudo', 'topicos'])
+        $simulado = Simulado::with(['ambienteEstudo', 'topicosDasQuestoes'])
             ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->findOrFail($idSimulado);
 
-        return response()->json(['data' => $simulado], 201);
+        $resposta = ['data' => $this->paraResposta($simulado)];
+        if ($simulado->questoes_count < (int) $dados['qtd_questoes']) {
+            $resposta['aviso'] = "O simulado ficou com {$simulado->questoes_count} das {$dados['qtd_questoes']} questões solicitadas.";
+        }
+
+        return response()->json($resposta, 201);
     }
 
     public function show(int $simulado)
     {
-        $registro = Simulado::with(['ambienteEstudo', 'topicos', 'questoes.alternativas'])
+        $registro = Simulado::with(['ambienteEstudo', 'topicosDasQuestoes', 'questoes.alternativas'])
             ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->findOrFail($simulado);
 
-        return response()->json(['data' => $registro]);
+        return response()->json(['data' => $this->paraResposta($registro)]);
     }
 
     public function update(Request $request, int $simulado)
     {
-        $registro = Simulado::doUsuario(auth()->id())->findOrFail($simulado);
+        $registro = Simulado::with('topicosDasQuestoes')->doUsuario(auth()->id())->findOrFail($simulado);
 
         $dados = $request->validate([
             'id_ambiente' => [
@@ -99,22 +105,16 @@ class SimuladoController extends Controller
             'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
         ]);
 
-        DB::transaction(function () use ($registro, $dados) {
-            if (array_key_exists('id_ambiente', $dados)) {
-                $registro->id_ambiente = $dados['id_ambiente'];
-            }
-            if (array_key_exists('nm_simulado', $dados)) {
-                $registro->nm_simulado = trim($dados['nm_simulado']);
-            }
-            $registro->save();
+        if (isset($dados['ids_topicos']) && !$registro->temMesmosTopicos($dados['ids_topicos'])) {
+            throw ValidationException::withMessages([
+                'ids_topicos' => 'Crie um novo simulado para escolher outros tópicos.',
+            ]);
+        }
 
-            if (array_key_exists('ids_topicos', $dados)) {
-                $registro->topicos()->sync($dados['ids_topicos']);
-            }
-        });
+        $registro->update(array_intersect_key($dados, ['id_ambiente' => true, 'nm_simulado' => true]));
 
         return response()->json([
-            'data' => $registro->load(['ambienteEstudo', 'topicos'])->loadCount('questoes'),
+            'data' => $this->paraResposta($registro->load('ambienteEstudo')->loadCount('questoes')),
         ]);
     }
 
@@ -123,5 +123,11 @@ class SimuladoController extends Controller
         Simulado::doUsuario(auth()->id())->findOrFail($simulado)->delete();
 
         return response()->noContent();
+    }
+
+    private function paraResposta(Simulado $simulado): Simulado
+    {
+        return $simulado->setRelation('topicos', $simulado->topicosDasQuestoes)
+            ->unsetRelation('topicosDasQuestoes');
     }
 }

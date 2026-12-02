@@ -24,6 +24,7 @@ class Topico extends Model
         return $query->withCount([
             'questoes as qtd_questoes' => fn (Builder $questoes) => $questoes
                 ->visiveisPara($idUsuario)
+                ->comAlternativasValidas()
                 ->select(DB::raw('COUNT(DISTINCT tb_questoes.ds_enunciado)')),
         ]);
     }

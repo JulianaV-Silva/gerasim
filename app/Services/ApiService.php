@@ -190,8 +190,12 @@ class ApiService
     /**
      * RF006: Gera questões alinhadas às tabelas tb_questoes e tb_alternativas
      */
-    public function gerarQuestoes(string|array $caminhosArquivos, array $topicosEscolhidos, int $qtdQuestoes): array
-    {
+    public function gerarQuestoes(
+        string|array $caminhosArquivos,
+        array $topicosEscolhidos,
+        int $qtdQuestoes,
+        array $quantidadesPorTopico = []
+    ): array {
         $listaTopicos = implode(", ", $topicosEscolhidos);
 
         $prompt = "Com base exclusivamente no material anexo, gere {$qtdQuestoes} questões de múltipla escolha cobrindo os seguintes tópicos: [{$listaTopicos}]. " .
@@ -202,6 +206,11 @@ class ApiService
                     - Varie aleatoriamente a posição da alternativa correta entre os índices 0, 1, 2 e 3 (letras A, B, C e D) ao longo das questões.
                     - Nunca coloque todas as respostas corretas na mesma posição (como sempre na primeira alternativa). Distribua de forma equilibrada entre A, B, C e D.
                     - Todas as alternativas devem ter tamanho e nível de detalhamento semelhantes para não entregar a resposta.";
+
+        if ($quantidadesPorTopico !== []) {
+            $prompt .= "\nRespeite exatamente esta quantidade de questões por tópico: "
+                .json_encode($quantidadesPorTopico, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).'.';
+        }
 
         $schema = [
             "type" => "ARRAY",

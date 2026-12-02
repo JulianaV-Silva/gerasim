@@ -5,6 +5,11 @@
 @section('exit_url', route('simulados.index'))
 
 @section('content')
+@if(session('aviso'))
+  <div class="gs-exam pb-0">
+    <x-alert type="warn" class="mb-3">{{ session('aviso') }}</x-alert>
+  </div>
+@endif
 @if($questoes->isEmpty())
 <div class="gs-page-head">
   <div>
@@ -65,7 +70,7 @@
           </div>
           <div class="d-flex justify-content-between py-2 small">
             <span class="text-muted-gs">Tópicos</span>
-            <b class="text-dark text-end">{{ $simulado->topicos->pluck('nm_topico')->join(', ') }}</b>
+            <b class="text-dark text-end">{{ $simulado->topicosDasQuestoes->pluck('nm_topico')->join(', ') }}</b>
           </div>
         </div>
       </div>

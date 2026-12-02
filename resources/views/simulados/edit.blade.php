@@ -32,19 +32,17 @@
     @error('id_ambiente')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
   </div>
 
-  <fieldset class="mb-3">
-    <legend class="form-label">Tópicos</legend>
-    <div class="d-flex flex-column gap-2">
-      @foreach($topicos as $topico)
-        <label class="form-check">
-          <input class="form-check-input" type="checkbox" name="ids_topicos[]" value="{{ $topico->id_topico }}"
-            @checked(in_array($topico->id_topico, old('ids_topicos', $simulado->topicos->pluck('id_topico')->all())))>
-          <span class="form-check-label">{{ $topico->nm_topico }}</span>
-        </label>
-      @endforeach
+  <div class="mb-3">
+    <h2 class="form-label">Tópicos das questões</h2>
+    <div class="d-flex flex-wrap gap-2">
+      @forelse($simulado->topicosDasQuestoes as $topico)
+        <span class="gs-chip">{{ $topico->nm_topico }}</span>
+      @empty
+        <p class="small text-muted-gs mb-0">Este simulado ainda não possui questões.</p>
+      @endforelse
     </div>
-    @error('ids_topicos')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-  </fieldset>
+    <a class="small d-inline-block mt-2" href="{{ route('simulados.create', ['ambiente' => $simulado->id_ambiente]) }}">Criar simulado com outros tópicos</a>
+  </div>
 
   <button type="submit" class="btn btn-gs">Salvar alterações</button>
   <a href="{{ route('simulados.index') }}" class="btn btn-gs-ghost">Cancelar</a>

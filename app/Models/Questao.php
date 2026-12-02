@@ -30,6 +30,12 @@ class Questao extends Model
             ->orWhereNull('tb_questoes.id_simulado'));
     }
 
+    public function scopeComAlternativasValidas(Builder $query): Builder
+    {
+        return $query->has('alternativas', '>=', 2)
+            ->whereHas('alternativas', fn (Builder $alternativas) => $alternativas->where('fl_correta', true));
+    }
+
     public function simulado(): BelongsTo
     {
         return $this->belongsTo(Simulado::class, 'id_simulado', 'id_simulado');

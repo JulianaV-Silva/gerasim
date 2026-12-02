@@ -36,6 +36,18 @@ class Simulado extends Model
         return $this->belongsToMany(Topico::class, 'tb_simulado_topico', 'id_simulado', 'id_topico');
     }
 
+    public function topicosDasQuestoes(): BelongsToMany
+    {
+        return $this->belongsToMany(Topico::class, 'tb_questoes', 'id_simulado', 'id_topico')->distinct();
+    }
+
+    public function temMesmosTopicos(array $ids): bool
+    {
+        $atuais = $this->topicosDasQuestoes->modelKeys();
+
+        return count($atuais) === count($ids) && array_diff($atuais, $ids) === [];
+    }
+
     public function questoes(): HasMany
     {
         return $this->hasMany(Questao::class, 'id_simulado', 'id_simulado');

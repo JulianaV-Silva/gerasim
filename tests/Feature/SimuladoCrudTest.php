@@ -150,6 +150,51 @@ class SimuladoCrudTest extends TestCase
         $this->assertDatabaseHas('tb_ambiente_estudo', ['id_ambiente' => $context['ambiente']]);
     }
 
+    public function test_failed_batch_reupload_preserves_the_original_material_and_cleans_staged_files(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        $disk = Storage::fake('public');
+        $disk->put('materiais/teste.pdf', 'Conteúdo original');
+        DB::table('tb_material')->where('id_material', $context['material'])->update([
+            'nm_material' => 'resumo.txt',
+            'fl_processamento' => true,
+        ]);
+
+        $api = $this->mock(ApiService::class);
+        $api->shouldReceive('extrairTopicos')->once()->ordered()->andReturn([['nm_topico' => 'Substituição']]);
+        $api->shouldReceive('extrairTopicos')->once()->ordered()->andThrow(new \RuntimeException('Gemini indisponível'));
+        $api->shouldReceive('extrairTopicos')->once()->ordered()->andReturn([['nm_topico' => 'Substituição']]);
+
+        $upload = route('materiais.create', ['ambiente' => $context['ambiente']]);
+        $this->from($upload)->post(route('materiais.store'), [
+            'id_ambiente' => $context['ambiente'],
+            'arquivos' => [
+                UploadedFile::fake()->createWithContent('resumo.txt', 'Conteúdo novo no primeiro arquivo'),
+                UploadedFile::fake()->createWithContent('falha.txt', 'O segundo arquivo não foi processado'),
+            ],
+        ])->assertRedirect($upload)->assertSessionHas('erro');
+
+        $this->assertSame(['materiais/teste.pdf'], $disk->allFiles('materiais'));
+        $this->assertSame('Conteúdo original', $disk->get('materiais/teste.pdf'));
+        $this->assertDatabaseHas('tb_material', [
+            'id_material' => $context['material'],
+            'ds_caminho_arquivo' => 'materiais/teste.pdf',
+            'fl_processamento' => true,
+        ]);
+        $this->assertDatabaseCount('tb_material', 1);
+
+        $this->post(route('materiais.store'), [
+            'id_ambiente' => $context['ambiente'],
+            'arquivos' => [UploadedFile::fake()->createWithContent('resumo.txt', 'Conteúdo novo no arquivo')],
+        ])->assertRedirect(route('materiais.topicos', ['id' => $context['material']]));
+        $caminho = DB::table('tb_material')->where('id_material', $context['material'])->value('ds_caminho_arquivo');
+        $this->assertSame([$caminho], $disk->allFiles('materiais'));
+        $this->assertSame('Conteúdo novo no arquivo', $disk->get($caminho));
+        $disk->assertMissing('materiais/teste.pdf');
+        $this->assertDatabaseHas('tb_material', ['id_material' => $context['material'], 'fl_processamento' => false]);
+    }
+
     public function test_reviewing_topics_creates_questions_and_marks_all_materials_from_the_upload_batch(): void
     {
         $context = $this->createSimuladoContext();
@@ -353,6 +398,102 @@ class SimuladoCrudTest extends TestCase
             2,
             DB::table('tb_questoes')->where('id_simulado', $idSimulado)->count()
         );
+    }
+
+    public function test_custom_distribution_reuses_and_generates_questions_only_for_the_requested_topic(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        $outroTopico = DB::table('tb_topico')->insertGetId(['nm_topico' => 'Tópico excluído da distribuição']);
+        $this->mock(ApiService::class)->shouldReceive('gerarQuestoes')->once()
+            ->withArgs(fn ($arquivo, $nomes, $total, $metas) =>
+                $nomes === ['Tópico de teste'] && $total === 1 && $metas === ['Tópico de teste' => 1]
+            )->andReturn([
+                $this->questaoGerada('Tópico excluído da distribuição'),
+                $this->questaoGerada('Tópico de teste'),
+            ]);
+
+        $this->post(route('simulados.store'), [
+            'id_ambiente' => $context['ambiente'],
+            'id_material' => $context['material'],
+            'nm_simulado' => 'Simulado com distribuição',
+            'ids_topicos' => [$context['topico'], $outroTopico],
+            'distribuicao' => [$context['topico'] => 2, $outroTopico => 0],
+            'qtd_questoes' => 2,
+        ])->assertRedirect();
+
+        $idSimulado = DB::table('tb_simulado')->where('nm_simulado', 'Simulado com distribuição')->value('id_simulado');
+        $topicos = DB::table('tb_questoes')->where('id_simulado', $idSimulado)->pluck('id_topico')->all();
+        $this->assertSame([$context['topico'], $context['topico']], $topicos);
+        $this->assertDatabaseMissing('tb_simulado_topico', ['id_simulado' => $idSimulado, 'id_topico' => $outroTopico]);
+    }
+
+    public function test_custom_distribution_rejects_invalid_totals_and_preserves_review_when_it_cannot_be_completed(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        $this->mock(ApiService::class)->shouldReceive('gerarQuestoes')->once()->andReturn([]);
+        $formulario = route('simulados.create');
+        $dados = [
+            'id_ambiente' => $context['ambiente'],
+            'id_material' => $context['material'],
+            'nm_simulado' => 'Simulado incompleto',
+            'ids_topicos' => [$context['topico']],
+            'qtd_questoes' => 2,
+        ];
+
+        $this->from($formulario)->post(route('simulados.store'), [
+            ...$dados, 'distribuicao' => [$context['topico'] => 1],
+        ])->assertRedirect($formulario)->assertSessionHasErrors('distribuicao');
+
+        $this->from($formulario)->post(route('simulados.store'), [
+            ...$dados, 'distribuicao' => [$context['topico'] => 2],
+        ])->assertRedirect($formulario)
+            ->assertSessionHas('erro', 'Não foi possível gerar o simulado agora: Faltaram questões para completar a distribuição: Tópico de teste (1).')
+            ->assertSessionHasInput('distribuicao.'.$context['topico'], 2);
+        $this->assertDatabaseCount('tb_simulado', 1);
+    }
+
+    public function test_short_automatic_simulados_warn_in_the_browser_and_api(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        $this->mock(ApiService::class)->shouldReceive('gerarQuestoes')->twice()->andThrow(new \RuntimeException('Gemini indisponível'));
+        $dados = [
+            'id_ambiente' => $context['ambiente'],
+            'id_material' => $context['material'],
+            'nm_simulado' => 'Simulado parcial',
+            'ids_topicos' => [$context['topico']],
+            'qtd_questoes' => 2,
+        ];
+        $aviso = 'O simulado ficou com 1 das 2 questões solicitadas.';
+
+        $this->followingRedirects()->post(route('simulados.store'), $dados)
+            ->assertOk()->assertSee($aviso)->assertSee('Questão 1 de 1');
+        $this->postJson(route('api.simulados.store'), $dados)
+            ->assertCreated()->assertJsonPath('aviso', $aviso)->assertJsonPath('data.questoes_count', 1);
+    }
+
+    public function test_simulado_topics_are_read_from_the_questions_and_edits_cannot_change_them(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        $id = $context['simulado'];
+        $outroTopico = DB::table('tb_topico')->insertGetId(['nm_topico' => 'Tópico de metadado antigo']);
+        DB::table('tb_simulado_topico')->where('id_simulado', $id)->update(['id_topico' => $outroTopico]);
+
+        $editar = route('simulados.edit', ['id' => $id]);
+        $this->get($editar)->assertOk()->assertSee('Tópico de teste')->assertDontSee('Tópico de metadado antigo');
+        $this->getJson(route('api.simulados.show', ['simulado' => $id]))
+            ->assertOk()->assertJsonPath('data.topicos.0.id_topico', $context['topico']);
+        $this->patchJson(route('api.simulados.update', ['simulado' => $id]), ['ids_topicos' => [$outroTopico]])
+            ->assertUnprocessable()->assertJsonValidationErrors('ids_topicos');
+        $this->from($editar)->put(route('simulados.update', ['id' => $id]), [
+            'id_ambiente' => $context['ambiente'],
+            'nm_simulado' => 'Outro nome',
+            'ids_topicos' => [$outroTopico],
+        ])->assertRedirect($editar)->assertSessionHasErrors('ids_topicos');
+        $this->assertDatabaseHas('tb_questoes', ['id_questao' => $context['questao'], 'id_topico' => $context['topico']]);
     }
 
     public function test_web_can_list_and_update_a_simulado(): void

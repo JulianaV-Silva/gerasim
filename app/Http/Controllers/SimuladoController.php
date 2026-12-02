@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SimuladoController extends Controller
 {
@@ -38,7 +39,7 @@ class SimuladoController extends Controller
 
     public function index()
     {
-        $simulados = Simulado::with(['ambienteEstudo', 'topicos'])
+        $simulados = Simulado::with(['ambienteEstudo', 'topicosDasQuestoes'])
             ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->orderByDesc('dt_criacao')
@@ -49,7 +50,7 @@ class SimuladoController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $dados = $request->validate([
             'id_ambiente' => [
                 'required',
                 'integer',
@@ -64,7 +65,21 @@ class SimuladoController extends Controller
             'ids_topicos' => 'required|array|min:1',
             'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
             'qtd_questoes' => 'required|integer|min:1|max:50',
+            'distribuicao' => 'sometimes|array|min:1',
+            'distribuicao.*' => 'required|integer|min:0|max:50',
         ]);
+
+        $distribuicao = isset($dados['distribuicao']) ? array_map('intval', $dados['distribuicao']) : null;
+        if ($distribuicao !== null) {
+            $ids = $dados['ids_topicos'];
+            $chaves = array_keys($distribuicao);
+            if (array_diff($ids, $chaves) !== [] || array_diff($chaves, $ids) !== []
+                || array_sum($distribuicao) !== (int) $dados['qtd_questoes']) {
+                throw ValidationException::withMessages([
+                    'distribuicao' => 'Defina a quantidade de cada tópico selecionado. A soma precisa ser igual ao total de questões.',
+                ]);
+            }
+        }
 
         $material = DB::table('tb_material')->where('id_material', $request->input('id_material'))->firstOrFail();
 
@@ -76,12 +91,17 @@ class SimuladoController extends Controller
                 nmSimulado: $request->input('nm_simulado'),
                 idsTopicos: $request->input('ids_topicos'),
                 caminhoArquivo: $caminhoAbsoluto,
-                qtdQuestoes: (int) $request->input('qtd_questoes')
+                qtdQuestoes: (int) $dados['qtd_questoes'],
+                distribuicao: $distribuicao
             );
 
-            return redirect()
-                ->route('simulados.resolver', ['id' => $idSimulado])
-                ->with('sucesso', 'Simulado gerado com sucesso!');
+            $resposta = redirect()->route('simulados.resolver', ['id' => $idSimulado]);
+            $total = Simulado::findOrFail($idSimulado)->qtd_questoes;
+            if ($total < (int) $dados['qtd_questoes']) {
+                return $resposta->with('aviso', "O simulado ficou com {$total} das {$dados['qtd_questoes']} questões solicitadas.");
+            }
+
+            return $resposta;
 
         } catch (Exception $e) {
             return back()
@@ -92,16 +112,14 @@ class SimuladoController extends Controller
 
     public function edit(int $id)
     {
-        $simulado = Simulado::with('topicos')
+        $simulado = Simulado::with('topicosDasQuestoes')
             ->doUsuario(auth()->id())
             ->findOrFail($id);
         $ambientes = DB::table('tb_ambiente_estudo')
             ->where('id_usuario', auth()->id())
             ->orderBy('nm_ambiente')
             ->get();
-        $topicos = DB::table('tb_topico')->orderBy('nm_topico')->get();
-
-        return view('simulados.edit', compact('simulado', 'ambientes', 'topicos'));
+        return view('simulados.edit', compact('simulado', 'ambientes'));
     }
 
     public function update(Request $request, int $id)
@@ -113,19 +131,23 @@ class SimuladoController extends Controller
                 Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
             ],
             'nm_simulado' => 'required|string|max:100',
-            'ids_topicos' => 'required|array|min:1',
+            'ids_topicos' => 'sometimes|array',
             'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
         ]);
 
-        $simulado = Simulado::doUsuario(auth()->id())
+        $simulado = Simulado::with('topicosDasQuestoes')->doUsuario(auth()->id())
             ->findOrFail($id);
+
+        if (isset($dados['ids_topicos']) && !$simulado->temMesmosTopicos($dados['ids_topicos'])) {
+            throw ValidationException::withMessages([
+                'ids_topicos' => 'Crie um novo simulado para escolher outros tópicos.',
+            ]);
+        }
 
         $simulado->update([
             'id_ambiente' => $dados['id_ambiente'],
             'nm_simulado' => trim($dados['nm_simulado']),
         ]);
-        $simulado->topicos()->sync($dados['ids_topicos']);
-
         return redirect()
             ->route('simulados.index')
             ->with('sucesso', 'Simulado atualizado com sucesso.');
@@ -144,7 +166,7 @@ class SimuladoController extends Controller
 
     public function resolver(int $id)
     {
-        $simulado = Simulado::with(['ambienteEstudo', 'topicos'])
+        $simulado = Simulado::with(['ambienteEstudo', 'topicosDasQuestoes'])
             ->doUsuario(auth()->id())
             ->findOrFail($id);
         $startedAt = now()->timestamp;

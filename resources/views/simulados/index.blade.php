@@ -23,8 +23,8 @@
         <div class="fw-semibold text-dark">{{ $simulado->nm_simulado }}</div>
         <div class="small text-muted-gs">
           {{ $simulado->questoes_count }} questões · {{ $simulado->ambienteEstudo->nm_ambiente ?? 'Ambiente removido' }}
-          @if($simulado->topicos->isNotEmpty())
-            · {{ $simulado->topicos->pluck('nm_topico')->join(', ') }}
+          @if($simulado->topicosDasQuestoes->isNotEmpty())
+            · {{ $simulado->topicosDasQuestoes->pluck('nm_topico')->join(', ') }}
           @endif
         </div>
       </div>

@@ -42,14 +42,14 @@ class AmbienteController extends Controller
             ->findOrFail($id);
 
         $simulados = $ambiente->simulados()
-            ->with('topicos')
+            ->with('topicosDasQuestoes')
             ->withCount(['questoes', 'tentativas'])
             ->withSum('tentativas', 'qt_acertos')
             ->withSum('tentativas', 'qt_erros')
             ->orderByDesc('dt_criacao')
             ->get();
 
-        $topicos = $simulados->flatMap->topicos->unique('id_topico')->sortBy('nm_topico');
+        $topicos = $simulados->flatMap->topicosDasQuestoes->unique('id_topico')->sortBy('nm_topico');
         $acertos = $simulados->sum('tentativas_sum_qt_acertos');
         $respostas = $acertos + $simulados->sum('tentativas_sum_qt_erros');
 

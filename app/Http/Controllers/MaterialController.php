@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use RuntimeException;
 
 class MaterialController extends Controller
 {
@@ -64,63 +65,95 @@ class MaterialController extends Controller
         ]);
 
         $idAmbiente = (int) $request->input('id_ambiente');
-        $topicosAgrupados = [];
-        $ultimoIdMaterial = null;
+        $arquivos = Storage::disk('public');
+        $materiaisNovos = [];
+        $topicosPorArquivo = [];
 
-        $idsLote = [];
-        $nomesLote = [];
+        try {
+            foreach ($request->file('arquivos') as $arquivo) {
+                $nome = mb_substr($arquivo->getClientOriginalName(), 0, 60);
+                $chave = mb_strtolower($nome);
+                if (isset($materiaisNovos[$chave])) {
+                    throw new RuntimeException("Envie apenas um arquivo chamado {$nome} por vez.");
+                }
 
-        foreach ($request->file('arquivos') as $arquivo) {
-            $nomeMaterial = mb_substr($arquivo->getClientOriginalName(), 0, 60);
-            $caminhoRelativo = $arquivo->store('materiais', 'public');
-            $caminhoAbsoluto = Storage::disk('public')->path($caminhoRelativo);
+                $caminho = $arquivo->store('materiais', 'public');
+                if ($caminho === false) {
+                    throw new RuntimeException("Não foi possível armazenar o arquivo {$nome}.");
+                }
 
-            $existente = DB::table('tb_material')
-                ->where('id_ambiente', $idAmbiente)
-                ->whereRaw('LOWER(nm_material) = ?', [mb_strtolower($nomeMaterial)])
-                ->first();
+                $materiaisNovos[$chave] = [
+                    'nm_material' => $nome,
+                    'ds_caminho_arquivo' => $caminho,
+                    'fl_processamento' => false,
+                ];
 
-            if ($existente) {
-                Storage::disk('public')->delete($existente->ds_caminho_arquivo);
-                DB::table('tb_material')
-                    ->where('id_material', $existente->id_material)
-                    ->update([
-                        'ds_caminho_arquivo' => $caminhoRelativo,
-                        'fl_processamento'   => false,
-                    ]);
-                $idMaterial = $existente->id_material;
-            } else {
-                $idMaterial = DB::table('tb_material')->insertGetId([
-                    'id_ambiente'        => $idAmbiente,
-                    'nm_material'        => $nomeMaterial,
-                    'ds_caminho_arquivo' => $caminhoRelativo,
-                    'fl_processamento'   => false,
-                ]);
+                $topicos = $this->api->extrairTopicos($arquivos->path($caminho));
+                if ($topicos === []) {
+                    throw new RuntimeException("Nenhum tópico foi encontrado no arquivo {$nome}.");
+                }
+
+                $topicosPorArquivo[$chave] = $topicos;
             }
 
-            $ultimoIdMaterial = $idMaterial;
-            $idsLote[] = $idMaterial;      // <-- ADICIONADO AQUI
-            $nomesLote[] = $nomeMaterial;  // <-- ADICIONADO AQUI
+            [$idsPorArquivo, $caminhosAntigos] = DB::transaction(function () use ($idAmbiente, $materiaisNovos) {
+                DB::table('tb_ambiente_estudo')
+                    ->where('id_ambiente', $idAmbiente)
+                    ->where('id_usuario', auth()->id())
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            try {
-                $topicosDoArquivo = $this->api->extrairTopicos($caminhoAbsoluto);
-                session(["topicos_sugeridos_{$idMaterial}" => $topicosDoArquivo]);
-                $topicosAgrupados = array_merge($topicosAgrupados, $topicosDoArquivo);
-            } catch (Exception $e) {
-                return back()->with('erro', "Falha ao processar o arquivo {$nomeMaterial}: " . $e->getMessage());
-            }
+                $idsPorArquivo = [];
+                $caminhosAntigos = [];
+
+                foreach ($materiaisNovos as $chave => $dados) {
+                    $existente = DB::table('tb_material')
+                        ->where('id_ambiente', $idAmbiente)
+                        ->whereRaw('LOWER(nm_material) = ?', [(string) $chave])
+                        ->orderBy('id_material')
+                        ->first();
+
+                    if ($existente) {
+                        DB::table('tb_material')->where('id_material', $existente->id_material)->update([
+                            'ds_caminho_arquivo' => $dados['ds_caminho_arquivo'],
+                            'fl_processamento' => false,
+                        ]);
+                        $idsPorArquivo[$chave] = $existente->id_material;
+                        $caminhosAntigos[] = $existente->ds_caminho_arquivo;
+                    } else {
+                        $idsPorArquivo[$chave] = DB::table('tb_material')->insertGetId([
+                            'id_ambiente' => $idAmbiente,
+                            ...$dados,
+                        ]);
+                    }
+                }
+
+                return [$idsPorArquivo, $caminhosAntigos];
+            });
+        } catch (Exception $erro) {
+            $arquivos->delete(array_column($materiaisNovos, 'ds_caminho_arquivo'));
+
+            return back()->with('erro', 'Não foi possível concluir o envio. '.$erro->getMessage());
         }
 
-        // <-- SUBSTITUÍDO AQUI (no lugar do session antigo)
+        $arquivos->delete($caminhosAntigos);
+
+        foreach ($idsPorArquivo as $chave => $idMaterial) {
+            session()->forget(["lote_ids_{$idMaterial}", "lote_nomes_{$idMaterial}"]);
+            session(["topicos_sugeridos_{$idMaterial}" => $topicosPorArquivo[$chave]]);
+        }
+
+        $idsLote = array_values($idsPorArquivo);
+        $ultimoIdMaterial = end($idsLote);
         session([
-            "topicos_sugeridos_{$ultimoIdMaterial}" => $topicosAgrupados,
-            "lote_ids_{$ultimoIdMaterial}"          => $idsLote,
-            "lote_nomes_{$ultimoIdMaterial}"        => implode(', ', $nomesLote),
+            "topicos_sugeridos_{$ultimoIdMaterial}" => array_merge(...array_values($topicosPorArquivo)),
+            "lote_ids_{$ultimoIdMaterial}" => $idsLote,
+            "lote_nomes_{$ultimoIdMaterial}" => implode(', ', array_column($materiaisNovos, 'nm_material')),
         ]);
 
         return redirect()
             ->route('materiais.topicos', ['id' => $ultimoIdMaterial])
-            ->with('sucesso', 'Materiais processados pela IA! Revise os tópicos sugeridos abaixo.');
+            ->with('sucesso', 'Revise os tópicos sugeridos para os arquivos enviados.');
     }
 
     public function topicos(int $id)
