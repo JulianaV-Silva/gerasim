@@ -20,6 +20,7 @@ class SimuladoController extends Controller
     public function index()
     {
         $simulados = Simulado::with(['ambienteEstudo', 'topicos'])
+            ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->orderByDesc('dt_criacao')
             ->paginate(15);
@@ -30,7 +31,11 @@ class SimuladoController extends Controller
     public function store(Request $request)
     {
         $dados = $request->validate([
-            'id_ambiente' => 'required|integer|exists:tb_ambiente_estudo,id_ambiente',
+            'id_ambiente' => [
+                'required',
+                'integer',
+                Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
+            ],
             'id_material' => [
                 'required',
                 'integer',
@@ -61,6 +66,7 @@ class SimuladoController extends Controller
         }
 
         $simulado = Simulado::with(['ambienteEstudo', 'topicos'])
+            ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->findOrFail($idSimulado);
 
@@ -70,6 +76,7 @@ class SimuladoController extends Controller
     public function show(int $simulado)
     {
         $registro = Simulado::with(['ambienteEstudo', 'topicos', 'questoes.alternativas'])
+            ->doUsuario(auth()->id())
             ->withCount('questoes')
             ->findOrFail($simulado);
 
@@ -78,26 +85,33 @@ class SimuladoController extends Controller
 
     public function update(Request $request, int $simulado)
     {
+        $registro = Simulado::doUsuario(auth()->id())->findOrFail($simulado);
+
         $dados = $request->validate([
-            'id_ambiente' => 'sometimes|required|integer|exists:tb_ambiente_estudo,id_ambiente',
+            'id_ambiente' => [
+                'sometimes',
+                'required',
+                'integer',
+                Rule::exists('tb_ambiente_estudo', 'id_ambiente')->where('id_usuario', auth()->id()),
+            ],
             'nm_simulado' => 'sometimes|required|string|max:100',
             'ids_topicos' => 'sometimes|required|array|min:1',
             'ids_topicos.*' => 'required|integer|distinct|exists:tb_topico,id_topico',
         ]);
 
-        $registro = Simulado::findOrFail($simulado);
+        DB::transaction(function () use ($registro, $dados) {
+            if (array_key_exists('id_ambiente', $dados)) {
+                $registro->id_ambiente = $dados['id_ambiente'];
+            }
+            if (array_key_exists('nm_simulado', $dados)) {
+                $registro->nm_simulado = trim($dados['nm_simulado']);
+            }
+            $registro->save();
 
-        if (array_key_exists('id_ambiente', $dados)) {
-            $registro->id_ambiente = $dados['id_ambiente'];
-        }
-        if (array_key_exists('nm_simulado', $dados)) {
-            $registro->nm_simulado = trim($dados['nm_simulado']);
-        }
-        $registro->save();
-
-        if (array_key_exists('ids_topicos', $dados)) {
-            $registro->topicos()->sync($dados['ids_topicos']);
-        }
+            if (array_key_exists('ids_topicos', $dados)) {
+                $registro->topicos()->sync($dados['ids_topicos']);
+            }
+        });
 
         return response()->json([
             'data' => $registro->load(['ambienteEstudo', 'topicos'])->loadCount('questoes'),
@@ -106,7 +120,7 @@ class SimuladoController extends Controller
 
     public function destroy(int $simulado)
     {
-        Simulado::findOrFail($simulado)->delete();
+        Simulado::doUsuario(auth()->id())->findOrFail($simulado)->delete();
 
         return response()->noContent();
     }

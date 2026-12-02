@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AmbienteEstudo;
+use App\Models\Questao;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -24,7 +26,7 @@ class SimuladoService
     ): void {
         $idsTopicosSalvos = [];
 
-        DB::transaction(function () use ($idMaterial, $topicos, &$idsTopicosSalvos) {
+        DB::transaction(function () use ($idMaterial, $topicos, $idsMateriaisLote, &$idsTopicosSalvos) {
             foreach ($topicos as $t) {
                 $nome = mb_substr(trim($t['nm_topico']), 0, 100);
                 if ($nome === '') {
@@ -87,10 +89,12 @@ class SimuladoService
         }
 
         // 1. Busca apenas 1 exemplar de cada enunciado distinto no banco para evitar questões duplicadas no mesmo simulado
-        $idsUnicosPorEnunciado = DB::table('tb_questoes')
-            ->select(DB::raw('MIN(id_questao) as id_questao'))
+        $idUsuario = AmbienteEstudo::findOrFail($idAmbiente)->id_usuario;
+        $idsUnicosPorEnunciado = Questao::visiveisPara($idUsuario)
+            ->selectRaw('MIN(id_questao) as id_questao')
             ->whereIn('id_topico', $idsTopicos)
-            ->groupBy('ds_enunciado');
+            ->groupBy('ds_enunciado')
+            ->toBase();
 
         $questoesReaproveitadas = DB::table('tb_questoes')
             ->whereIn('id_questao', $idsUnicosPorEnunciado)

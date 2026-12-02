@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
 
 class Topico extends Model
 {
@@ -16,6 +18,15 @@ class Topico extends Model
         'nm_topico',
         'ds_descricao',
     ];
+
+    public function scopeComQuantidadeDeQuestoes(Builder $query, int $idUsuario): Builder
+    {
+        return $query->withCount([
+            'questoes as qtd_questoes' => fn (Builder $questoes) => $questoes
+                ->visiveisPara($idUsuario)
+                ->select(DB::raw('COUNT(DISTINCT tb_questoes.ds_enunciado)')),
+        ]);
+    }
 
     public function simulados(): BelongsToMany
     {

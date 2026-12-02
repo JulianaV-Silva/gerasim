@@ -17,6 +17,16 @@ class MaterialController extends Controller
         private SimuladoService $simuladoService
     ) {}
 
+    public function index(Request $request)
+    {
+        $ambientes = $request->user()->ambientesEstudo()
+            ->with(['materiais' => fn ($materiais) => $materiais->orderByDesc('id_material')])
+            ->orderBy('nm_ambiente')
+            ->get();
+
+        return view('disciplinas.index', compact('ambientes'));
+    }
+
     public function create(Request $request)
     {
         $ambientes = DB::table('tb_ambiente_estudo')
@@ -167,8 +177,9 @@ class MaterialController extends Controller
         $idsLote = session("lote_ids_{$id}", [$id]);
 
         $caminhosArquivos = DB::table('tb_material')
+            ->where('id_ambiente', $material->id_ambiente)
             ->whereIn('id_material', $idsLote)
-            ->pluck('ds_caminho_arquivo')
+            ->pluck('ds_caminho_arquivo', 'id_material')
             ->map(fn($caminho) => Storage::disk('public')->path($caminho))
             ->all();
 
@@ -177,8 +188,8 @@ class MaterialController extends Controller
                 idMaterial: $id,
                 topicos: $topicosSelecionados,
                 gerarQuestoes: $request->boolean('gerar_questoes'),
-                caminhoArquivo: $caminhosArquivos,
-                idsMateriaisLote: $idsLote
+                caminhoArquivo: array_values($caminhosArquivos),
+                idsMateriaisLote: array_keys($caminhosArquivos)
             );
         } catch (Exception $e) {
             if (DB::table('tb_material')->where('id_material', $id)->value('fl_processamento')) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Topico;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,6 +35,27 @@ class AmbienteController extends Controller
         return view('ambientes.index', compact('ambientes', 'icones'));
     }
 
+    public function show(Request $request, int $id)
+    {
+        $ambiente = $request->user()->ambientesEstudo()
+            ->withCount('materiais')
+            ->findOrFail($id);
+
+        $simulados = $ambiente->simulados()
+            ->with('topicos')
+            ->withCount(['questoes', 'tentativas'])
+            ->withSum('tentativas', 'qt_acertos')
+            ->withSum('tentativas', 'qt_erros')
+            ->orderByDesc('dt_criacao')
+            ->get();
+
+        $topicos = $simulados->flatMap->topicos->unique('id_topico')->sortBy('nm_topico');
+        $acertos = $simulados->sum('tentativas_sum_qt_acertos');
+        $respostas = $acertos + $simulados->sum('tentativas_sum_qt_erros');
+
+        return view('ambientes.show', compact('ambiente', 'simulados', 'topicos', 'acertos', 'respostas'));
+    }
+
     public function create(Request $request)
     {
         // Se NÃO veio do retorno do upload de material, limpa qualquer rascunho anterior da sessão
@@ -41,15 +63,7 @@ class AmbienteController extends Controller
             session()->forget(['rascunho_ambiente_id', 'retorno_apos_upload', 'icone_rascunho']);
         }
 
-        $topicos = DB::table('tb_topico')
-            ->leftJoin('tb_questoes', 'tb_topico.id_topico', '=', 'tb_questoes.id_topico')
-            ->select(
-                'tb_topico.id_topico',
-                'tb_topico.nm_topico',
-                DB::raw('COUNT(DISTINCT tb_questoes.ds_enunciado) as qtd_questoes')
-            )
-            ->groupBy('tb_topico.id_topico', 'tb_topico.nm_topico')
-            ->get();
+        $topicos = Topico::comQuantidadeDeQuestoes(auth()->id())->get();
 
         return view('ambientes.create', compact('topicos'));
     }
@@ -129,14 +143,9 @@ class AmbienteController extends Controller
 
     public function cancelarRascunho(int $id)
     {
-        $materiais = DB::table('tb_material')->where('id_ambiente', $id)->get();
-        foreach ($materiais as $mat) {
-            Storage::disk('public')->delete($mat->ds_caminho_arquivo);
-        }
+        abort_unless((int) session('rascunho_ambiente_id') === $id, 404);
 
-        DB::table('tb_ambiente_estudo')->where('id_ambiente', $id)->delete();
-
-        $this->removerIcone($id);
+        $this->excluirAmbiente($id);
         session()->forget(['rascunho_ambiente_id', 'retorno_apos_upload', 'icone_rascunho']);
 
         return redirect()
@@ -146,18 +155,21 @@ class AmbienteController extends Controller
 
     public function destroy(int $id)
     {
-        $materiais = DB::table('tb_material')->where('id_ambiente', $id)->get();
-        foreach ($materiais as $mat) {
-            Storage::disk('public')->delete($mat->ds_caminho_arquivo);
-        }
-
-        DB::table('tb_ambiente_estudo')->where('id_ambiente', $id)->delete();
-
-        $this->removerIcone($id);
+        $this->excluirAmbiente($id);
 
         return redirect()
             ->route('ambientes.index')
             ->with('sucesso', 'Ambiente de estudo excluído com sucesso.');
+    }
+
+    private function excluirAmbiente(int $id): void
+    {
+        $ambiente = auth()->user()->ambientesEstudo()->findOrFail($id);
+        $arquivos = $ambiente->materiais()->pluck('ds_caminho_arquivo')->all();
+
+        $ambiente->delete();
+        Storage::disk('public')->delete($arquivos);
+        $this->removerIcone($id);
     }
 
     private function removerIcone(int $id): void

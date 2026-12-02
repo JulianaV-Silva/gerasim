@@ -69,10 +69,10 @@
           <div class="small text-muted-gs">O número indica quantas questões já existem no banco.</div></div></div>
       <div class="gs-topic-pick my-3" id="sim-topics">
         @forelse($topicos as $t)
-          <input type="checkbox" id="st{{ $t->id_topico }}" name="ids_topicos[]" value="{{ $t->id_topico }}" data-topic="{{ $t->nm_topico }}" data-bank="{{ $t->qtd_banco }}"
+          <input type="checkbox" id="st{{ $t->id_topico }}" name="ids_topicos[]" value="{{ $t->id_topico }}" data-topic="{{ $t->nm_topico }}" data-bank="{{ $t->qtd_questoes }}"
             @checked(in_array($t->id_topico, old('ids_topicos', $topicos->pluck('id_topico')->all()))) onchange="atualizarResumo()">
           <label for="st{{ $t->id_topico }}">
-            <x-icon name="check" class="ic-sm tick" />{{ $t->nm_topico }} <span class="n">· {{ $t->qtd_banco }} no banco</span>
+            <x-icon name="check" class="ic-sm tick" />{{ $t->nm_topico }} <span class="n">· {{ $t->qtd_questoes }} no banco</span>
           </label>
         @empty
           <p class="small text-muted-gs">Nenhum tópico cadastrado ainda. <a href="{{ route('materiais.create') }}">Envie um material</a> primeiro.</p>

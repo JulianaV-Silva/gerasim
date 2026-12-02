@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="gs-page-head">
-  <div><div class="gs-eyebrow">Olá, Arthur. Vamos praticar?</div><h1 class="gs-page-title">Meus ambientes de estudo</h1></div>
+  <div><div class="gs-eyebrow">Olá, {{ auth()->user()->nm_usuario }}. Vamos praticar?</div><h1 class="gs-page-title">Meus ambientes de estudo</h1></div>
   <a href="{{ route('ambientes.create') }}" class="btn btn-gs"><x-icon name="plus" />Novo ambiente</a>
 </div>
 
@@ -51,7 +51,7 @@
           </div>
         </div>
 
-        <a href="{{ route('materiais.create', ['ambiente' => $amb->id_ambiente]) }}" class="text-reset text-decoration-none d-block mt-2">
+        <a href="{{ route('ambientes.show', ['id' => $amb->id_ambiente]) }}" class="text-reset text-decoration-none d-block mt-2">
           <h3>{{ $amb->nm_ambiente }}</h3>
           <p>{{ $amb->ds_descricao ?: 'Sem descrição informada.' }}</p>
           <div class="d-flex gap-1 flex-wrap mb-3">
@@ -59,10 +59,11 @@
             <span class="gs-chip gs-chip-plain">{{ $amb->qtd_simulados }} simulados</span>
           </div>
           <div class="gs-env-foot">
-            <span>Clique para enviar material</span>
+            <span>Ver ambiente</span>
             <span class="gs-go"><x-icon name="arrow-r" class="ic-sm" /></span>
           </div>
         </a>
+        <a href="{{ route('materiais.create', ['ambiente' => $amb->id_ambiente]) }}" class="btn btn-gs-outline btn-sm mt-2"><x-icon name="upload" />Enviar material</a>
       </div>
     </div>
   @endforeach

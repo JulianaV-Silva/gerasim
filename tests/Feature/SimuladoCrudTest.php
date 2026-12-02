@@ -2,12 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Usuario;
 use App\Services\ApiService;
 use App\Services\SimuladoService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use App\Models\Usuario;
 use Tests\TestCase;
 
 class SimuladoCrudTest extends TestCase
@@ -50,6 +51,7 @@ class SimuladoCrudTest extends TestCase
     public function test_api_can_read_update_and_delete_a_simulado(): void
     {
         $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
 
         $this->getJson('/api/simulados')
             ->assertOk()
@@ -76,7 +78,8 @@ class SimuladoCrudTest extends TestCase
     public function test_api_creates_a_simulado_through_the_generation_service(): void
     {
         $context = $this->createSimuladoContext();
-        Storage::disk('public')->put('materiais/teste.pdf', 'test file');
+        $this->actingAs($context['usuario']);
+        Storage::fake('public');
 
         $this->mock(SimuladoService::class)
             ->shouldReceive('criarSimuladoComIA')
@@ -106,6 +109,108 @@ class SimuladoCrudTest extends TestCase
             ->assertJsonPath('data.nm_simulado', 'Novo simulado');
 
         $this->assertDatabaseHas('tb_simulado', ['nm_simulado' => 'Novo simulado']);
+    }
+
+    public function test_api_requires_a_session_and_limits_simulados_to_their_owner(): void
+    {
+        $context = $this->createSimuladoContext();
+        $simuladoUrl = '/api/simulados/'.$context['simulado'];
+
+        $this->getJson($simuladoUrl)->assertUnauthorized();
+
+        $this->actingAs($this->createOutroUsuario());
+        $this->getJson('/api/simulados')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($simuladoUrl)->assertNotFound();
+        $this->patchJson($simuladoUrl, ['nm_simulado' => 'Outro nome'])->assertNotFound();
+        $this->deleteJson($simuladoUrl)->assertNotFound();
+        $this->postJson('/api/simulados', [
+            'id_ambiente' => $context['ambiente'],
+            'id_material' => $context['material'],
+            'nm_simulado' => 'Outro simulado',
+            'ids_topicos' => [$context['topico']],
+            'qtd_questoes' => 1,
+        ])->assertUnprocessable()->assertJsonValidationErrors('id_ambiente');
+    }
+
+    public function test_ambiente_detail_uses_saved_simulados_and_checks_ownership(): void
+    {
+        $context = $this->createSimuladoContext();
+        $url = route('ambientes.show', ['id' => $context['ambiente']]);
+
+        $this->actingAs($context['usuario'])->get($url)
+            ->assertOk()
+            ->assertSee('Ambiente de teste')
+            ->assertSee('Revisão de teste')
+            ->assertSee('Tópico de teste')
+            ->assertSee(route('simulados.resolver', ['id' => $context['simulado']]));
+        $this->delete(route('ambientes.cancelar', ['id' => $context['ambiente']]))->assertNotFound();
+
+        $this->actingAs($this->createOutroUsuario())->get($url)->assertNotFound();
+        $this->delete(route('ambientes.destroy', ['id' => $context['ambiente']]))->assertNotFound();
+        $this->assertDatabaseHas('tb_ambiente_estudo', ['id_ambiente' => $context['ambiente']]);
+    }
+
+    public function test_reviewing_topics_marks_all_materials_from_the_upload_batch(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        Storage::fake('public');
+        $this->mock(ApiService::class)->shouldReceive('extrairTopicos')->twice()->andReturn([
+            ['nm_topico' => 'Tópico do lote', 'ds_descricao' => 'Material de revisão'],
+        ]);
+
+        $upload = $this->post(route('materiais.store'), [
+            'id_ambiente' => $context['ambiente'],
+            'arquivos' => [
+                UploadedFile::fake()->createWithContent('resumo-a.txt', 'Texto do primeiro material'),
+                UploadedFile::fake()->createWithContent('resumo-b.txt', 'Texto do segundo material'),
+            ],
+        ]);
+        $idUltimoMaterial = DB::table('tb_material')->where('nm_material', 'resumo-b.txt')->value('id_material');
+        $upload->assertRedirect(route('materiais.topicos', ['id' => $idUltimoMaterial]));
+        $this->get(route('materiais.topicos', ['id' => $idUltimoMaterial]))
+            ->assertOk()->assertSee('Tópico do lote');
+
+        $this->post(route('materiais.salvarTopicos', ['id' => $idUltimoMaterial]), [
+            'topicos' => [['nm_topico' => 'Tópico do lote', 'selecionado' => true]],
+        ])->assertRedirect(route('ambientes.index'));
+
+        $this->assertDatabaseHas('tb_topico', ['nm_topico' => 'Tópico do lote']);
+        foreach (['resumo-a.txt', 'resumo-b.txt'] as $nome) {
+            $this->assertDatabaseHas('tb_material', [
+                'id_ambiente' => $context['ambiente'],
+                'nm_material' => $nome,
+                'fl_processamento' => true,
+            ]);
+        }
+
+        $this->get(route('disciplinas.index'))
+            ->assertOk()
+            ->assertSee('resumo-a.txt')
+            ->assertSee('resumo-b.txt')
+            ->assertSee(route('materiais.topicos', ['id' => $idUltimoMaterial]));
+        $this->actingAs($this->createOutroUsuario())->get(route('disciplinas.index'))
+            ->assertOk()
+            ->assertDontSee('resumo-a.txt')
+            ->assertDontSee('resumo-b.txt');
+    }
+
+    public function test_generation_does_not_reuse_questions_from_another_user(): void
+    {
+        $context = $this->createSimuladoContext();
+        $outroAmbiente = $this->createOutroUsuario()->ambientesEstudo()->create([
+            'nm_ambiente' => 'Outro ambiente',
+        ]);
+        $this->mock(ApiService::class)
+            ->shouldReceive('gerarQuestoes')
+            ->once()
+            ->with('material.pdf', ['Tópico de teste'], 1)
+            ->andThrow(new \RuntimeException('IA indisponível'));
+
+        $this->expectExceptionMessage('não há questões salvas');
+        $this->app->make(SimuladoService::class)->criarSimuladoComIA(
+            $outroAmbiente->id_ambiente, 'Outro simulado', [$context['topico']], 'material.pdf', 1,
+        );
     }
 
     public function test_generation_reuses_matching_questions_from_the_database_without_calling_the_api(): void
@@ -261,6 +366,15 @@ class SimuladoCrudTest extends TestCase
             ->assertOk()
             ->assertSee('Revisão de teste')
             ->assertSee('1/1');
+    }
+
+    private function createOutroUsuario(): Usuario
+    {
+        return Usuario::create([
+            'nm_usuario' => 'outro',
+            'nm_email' => 'outro@example.test',
+            'pwd_senha' => 'hash',
+        ]);
     }
 
     private function createSimuladoContext(): array

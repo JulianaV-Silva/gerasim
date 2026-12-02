@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Questao;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -9,14 +10,10 @@ class QuestaoController extends Controller
 {
     public function index(Request $request)
     {
-        $query = DB::table('tb_questoes')
+        $query = Questao::visiveisPara(auth()->id())
             ->join('tb_topico', 'tb_questoes.id_topico', '=', 'tb_topico.id_topico')
             ->leftJoin('tb_simulado', 'tb_questoes.id_simulado', '=', 'tb_simulado.id_simulado')
             ->leftJoin('tb_ambiente_estudo', 'tb_simulado.id_ambiente', '=', 'tb_ambiente_estudo.id_ambiente')
-            ->where(function ($q) {
-                $q->where('tb_ambiente_estudo.id_usuario', auth()->id())
-                  ->orWhereNull('tb_questoes.id_simulado');
-            })
             ->select(
                 'tb_questoes.*',
                 'tb_topico.nm_topico',

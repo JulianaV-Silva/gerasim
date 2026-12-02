@@ -25,10 +25,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/ambientes', [AmbienteController::class, 'index'])->name('ambientes.index');
     Route::get('/ambientes/criar', [AmbienteController::class, 'create'])->name('ambientes.create');
     Route::post('/ambientes', [AmbienteController::class, 'store'])->name('ambientes.store');
+    Route::get('/ambientes/{id}', [AmbienteController::class, 'show'])->whereNumber('id')->name('ambientes.show');
     Route::delete('/ambientes/{id}/cancelar', [AmbienteController::class, 'cancelarRascunho'])->name('ambientes.cancelar');
     Route::delete('/ambientes/{id}', [AmbienteController::class, 'destroy'])->name('ambientes.destroy');
 
-    Route::view('/disciplinas', 'disciplinas.index')->name('disciplinas.index');
+    Route::get('/disciplinas', [MaterialController::class, 'index'])->name('disciplinas.index');
     Route::view('/disciplinas/criar', 'disciplinas.create')->name('disciplinas.create');
 
     Route::get('/materiais/enviar', [MaterialController::class, 'create'])->name('materiais.create');

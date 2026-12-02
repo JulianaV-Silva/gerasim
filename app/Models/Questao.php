@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,13 @@ class Questao extends Model
         'id_topico',
         'nu_peso',
     ];
+
+    public function scopeVisiveisPara(Builder $query, int $idUsuario): Builder
+    {
+        return $query->where(fn (Builder $questoes) => $questoes
+            ->whereHas('simulado', fn (Builder $simulados) => $simulados->doUsuario($idUsuario))
+            ->orWhereNull('tb_questoes.id_simulado'));
+    }
 
     public function simulado(): BelongsTo
     {

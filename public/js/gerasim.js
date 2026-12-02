@@ -4,6 +4,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- Menu lateral no celular ---------- */
   $$('[data-nav-open]').forEach(b => b.addEventListener('click', () => document.body.classList.add('nav-open')));
@@ -66,7 +67,7 @@
       box.innerHTML = topics.map(t => {
         const id = 'dist-' + t.id;
         return `<div class="d-flex align-items-center gap-3 p-2 px-3 rounded-4" style="background:#fafaff">
-          <label class="flex-grow-1 fw-semibold text-dark" for="${id}">${t.name}<span class="d-block small fw-normal text-muted-gs">${t.bank} no banco</span></label>
+          <label class="flex-grow-1 fw-semibold text-dark" for="${id}">${esc(t.name)}<span class="d-block small fw-normal text-muted-gs">${t.bank} no banco</span></label>
           <input id="${id}" name="distribuicao[${t.id}]" data-topic="${t.id}" type="number" min="0" max="50" class="form-control tnum text-center" style="width:5.5rem" value="${distVals[t.id]}"></div>`;
       }).join('');
       calc();
@@ -110,7 +111,6 @@
     const QUESTIONS = window.GERASIM_QUESTOES || [];
     if (!QUESTIONS.length) return;
     const exam = { cur: 0, ans: QUESTIONS.map(() => null), flags: new Set() };
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
     const render = () => {
       const q = QUESTIONS[exam.cur], n = QUESTIONS.length;
