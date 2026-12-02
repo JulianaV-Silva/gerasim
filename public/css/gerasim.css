@@ -144,6 +144,7 @@ a{text-decoration:none}
 /* ---------- Formulários ---------- */
 .form-label{font-weight:600;font-size:.84rem;color:var(--gs-ink);margin-bottom:.35rem}
 .form-control,.form-select{border-radius:12px;border:1px solid var(--gs-border);background-color:var(--gs-soft);padding:.62rem .9rem;font-size:.92rem;color:var(--gs-ink)}
+.form-select{padding-inline-end:2.25rem}
 .form-control:focus,.form-select:focus{background-color:#fff;border-color:#a9a3ef;box-shadow:0 0 0 4px rgba(108,106,216,.15)}
 .form-text{color:var(--gs-muted);font-size:.78rem}
 .form-check-input:checked{background-color:var(--gs-primary);border-color:var(--gs-primary)}

@@ -21,8 +21,8 @@
       <div class="gs-card-head gap-2 flex-wrap">
         <h2 class="gs-card-title">Desempenho por tópico</h2>
         @if($ambientes->isNotEmpty())
-          <form action="{{ route('dashboard') }}" method="GET" class="d-flex gap-2 align-items-center">
-            <select name="ambiente" class="form-select form-select-sm w-auto" aria-label="Ambiente">
+          <form action="{{ route('dashboard') }}" method="GET" class="d-flex flex-wrap gap-2 align-items-center mw-100">
+            <select name="ambiente" class="form-select form-select-sm w-auto mw-100" aria-label="Ambiente">
               <option value="">Todos os ambientes</option>
               @foreach($ambientes as $ambiente)
                 <option value="{{ $ambiente->id_ambiente }}" @selected($ambiente->id_ambiente === $ambienteSelecionado?->id_ambiente)>{{ $ambiente->nm_ambiente }}</option>
