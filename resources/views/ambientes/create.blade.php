@@ -9,6 +9,9 @@
 
 <form class="row g-3" action="{{ route('ambientes.store') }}" method="POST">
   @csrf
+  @if($disciplinaDoEnvio)
+    <input type="hidden" name="id_disciplina" value="{{ $disciplinaDoEnvio->id_disciplina }}">
+  @endif
   <div class="col-lg-8">
     <div class="gs-card mb-3">
       <div class="mb-3">

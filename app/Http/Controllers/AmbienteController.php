@@ -69,8 +69,11 @@ class AmbienteController extends Controller
         $topicos = Topico::comQuantidadeDeQuestoes(auth()->id())->get();
         $rascunho = $request->user()->ambientesEstudo()->with('topicos')->find(session('rascunho_ambiente_id'));
         $idsTopicosRascunho = $rascunho?->topicos->modelKeys() ?? [];
+        $disciplinaDoEnvio = $request->filled('disciplina')
+            ? $request->user()->disciplinas()->find($request->integer('disciplina'))
+            : null;
 
-        return view('ambientes.create', compact('topicos', 'idsTopicosRascunho'));
+        return view('ambientes.create', compact('topicos', 'idsTopicosRascunho', 'disciplinaDoEnvio'));
     }
 
     public function store(Request $request)
@@ -80,6 +83,11 @@ class AmbienteController extends Controller
             'nm_ambiente'  => 'required|string|max:60',
             'ds_descricao' => 'nullable|string',
             'ds_icone'     => 'nullable|string|max:30',
+            'id_disciplina' => [
+                'nullable',
+                'integer',
+                Rule::exists('tb_disciplina', 'id_disciplina')->where('id_usuario', $idUsuario),
+            ],
             'ids_topicos' => 'sometimes|array',
             'ids_topicos.*' => [
                 'required',
@@ -131,6 +139,12 @@ class AmbienteController extends Controller
         $icones[$idAmbiente] = $icone;
         Storage::disk('local')->put('icones_ambientes.json', json_encode($icones));
 
+        $idDisciplina = $validado['id_disciplina'] ?? null;
+        $envio = ['ambiente' => $idAmbiente];
+        if ($idDisciplina !== null) {
+            $envio['disciplina'] = $idDisciplina;
+        }
+
         // Se clicou em "Enviar material", guarda o ID e o ícone como rascunho e vai para o upload
         if ($request->input('acao') === 'enviar_material') {
             session([
@@ -140,12 +154,17 @@ class AmbienteController extends Controller
             ]);
 
             return redirect()
-                ->route('materiais.create', ['ambiente' => $idAmbiente])
+                ->route('materiais.create', $envio)
                 ->with('sucesso', 'Rascunho salvo! Envie o material para extrair os tópicos.');
         }
 
         // Concluiu a criação: remove a marcação de rascunho e redireciona
         session()->forget(['rascunho_ambiente_id', 'retorno_apos_upload', 'icone_rascunho']);
+
+        if ($idDisciplina !== null && !$idRascunho) {
+            return redirect()->route('materiais.create', $envio)
+                ->with('sucesso', 'Ambiente criado. Agora você pode enviar material para a disciplina.');
+        }
 
         return redirect()
             ->route('ambientes.index')

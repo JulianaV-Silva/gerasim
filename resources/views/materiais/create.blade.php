@@ -32,7 +32,7 @@
           @endforeach
         </select>
         @if($ambientes->isEmpty())
-          <a href="{{ route('ambientes.create') }}" class="small">Crie um ambiente para enviar arquivos.</a>
+          <a href="{{ route('ambientes.create', ['disciplina' => $idDisciplinaSelecionada]) }}" class="small">Crie um ambiente para enviar arquivos.</a>
         @endif
       </div>
       <div class="mb-3">

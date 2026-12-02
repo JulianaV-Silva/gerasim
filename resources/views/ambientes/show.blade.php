@@ -51,7 +51,7 @@
     <div class="gs-card h-100">
       <div class="gs-card-head"><h2 class="gs-card-title">Tópicos do ambiente</h2></div>
       @forelse($topicos as $topico)
-        <a class="gs-chip" href="{{ route('questoes.index', ['topico' => $topico->id_topico]) }}">{{ $topico->nm_topico }}</a>
+        <a class="gs-chip" href="{{ route('questoes.index', ['disciplina' => $ambiente->id_ambiente, 'topico' => $topico->id_topico]) }}">{{ $topico->nm_topico }}</a>
       @empty
         <p class="text-muted-gs mb-0">Nenhum tópico associado a este ambiente.</p>
       @endforelse

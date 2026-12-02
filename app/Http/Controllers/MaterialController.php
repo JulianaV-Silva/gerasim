@@ -64,7 +64,8 @@ class MaterialController extends Controller
             'arquivos.*'  => 'file|mimes:pdf,txt,png,jpg,jpeg|max:20480',
         ]);
 
-        $idAmbiente = (int) $request->input('id_ambiente');
+        $idAmbiente = (int) $validado['id_ambiente'];
+        $idDisciplina = $validado['id_disciplina'] ?? null;
         $arquivos = Storage::disk('public');
         $materiaisNovos = [];
         $topicosPorArquivo = [];
@@ -96,7 +97,7 @@ class MaterialController extends Controller
                 $topicosPorArquivo[$chave] = $topicos;
             }
 
-            [$idsPorArquivo, $caminhosAntigos] = DB::transaction(function () use ($idAmbiente, $materiaisNovos, $validado) {
+            [$idsPorArquivo, $caminhosAntigos] = DB::transaction(function () use ($idAmbiente, $idDisciplina, $materiaisNovos) {
                 DB::table('tb_ambiente_estudo')
                     ->where('id_ambiente', $idAmbiente)
                     ->where('id_usuario', auth()->id())
@@ -107,12 +108,9 @@ class MaterialController extends Controller
                 $caminhosAntigos = [];
 
                 foreach ($materiaisNovos as $chave => $dados) {
-                    if (array_key_exists('id_disciplina', $validado)) {
-                        $dados['id_disciplina'] = $validado['id_disciplina'];
-                    }
-
                     $existente = DB::table('tb_material')
                         ->where('id_ambiente', $idAmbiente)
+                        ->where('id_disciplina', $idDisciplina)
                         ->whereRaw('LOWER(nm_material) = ?', [(string) $chave])
                         ->orderBy('id_material')
                         ->first();
@@ -125,6 +123,7 @@ class MaterialController extends Controller
                     } else {
                         $idsPorArquivo[$chave] = DB::table('tb_material')->insertGetId([
                             'id_ambiente' => $idAmbiente,
+                            'id_disciplina' => $idDisciplina,
                             ...$dados,
                         ]);
                     }

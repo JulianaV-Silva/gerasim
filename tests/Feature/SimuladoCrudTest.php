@@ -665,6 +665,91 @@ class SimuladoCrudTest extends TestCase
         ])->assertSessionHasErrors('id_disciplina');
     }
 
+    public function test_same_filename_can_exist_in_different_disciplines_or_without_a_discipline(): void
+    {
+        $context = $this->createSimuladoContext();
+        $usuario = $context['usuario'];
+        $this->actingAs($usuario);
+        $disco = Storage::fake('public');
+        $this->mock(ApiService::class)->shouldReceive('extrairTopicos')->times(4)
+            ->andReturn([['nm_topico' => 'Tópico sugerido']]);
+        $historia = $usuario->disciplinas()->create(['nm_disciplina' => 'História']);
+        $matematica = $usuario->disciplinas()->create(['nm_disciplina' => 'Matemática']);
+
+        $enviar = function (?int $disciplina, string $texto) use ($context) {
+            $this->post(route('materiais.store'), [
+                'id_ambiente' => $context['ambiente'],
+                'id_disciplina' => $disciplina,
+                'arquivos' => [UploadedFile::fake()->createWithContent('resumo.txt', $texto)],
+            ])->assertRedirect();
+
+            return DB::table('tb_material')->where('id_ambiente', $context['ambiente'])
+                ->where('id_disciplina', $disciplina)
+                ->where('nm_material', 'resumo.txt')
+                ->sole();
+        };
+
+        $primeiro = $enviar($historia->id_disciplina, 'Conteúdo original da disciplina História');
+        $segundo = $enviar($matematica->id_disciplina, 'Conteúdo para a disciplina Matemática');
+        $semDisciplina = $enviar(null, 'Conteúdo salvo sem disciplina');
+        $this->assertSame('Conteúdo original da disciplina História', $disco->get($primeiro->ds_caminho_arquivo));
+
+        $atualizado = $enviar($historia->id_disciplina, 'Revisão do conteúdo de História');
+        $this->assertEquals($primeiro->id_material, $atualizado->id_material);
+        $disco->assertMissing($primeiro->ds_caminho_arquivo);
+        $this->assertSame('Revisão do conteúdo de História', $disco->get($atualizado->ds_caminho_arquivo));
+        $this->assertSame('Conteúdo para a disciplina Matemática', $disco->get($segundo->ds_caminho_arquivo));
+        $this->assertSame('Conteúdo salvo sem disciplina', $disco->get($semDisciplina->ds_caminho_arquivo));
+        $this->assertSame(3, DB::table('tb_material')->where('nm_material', 'resumo.txt')->count());
+    }
+
+    public function test_discipline_stays_selected_after_creating_the_first_environment(): void
+    {
+        $usuario = $this->createOutroUsuario();
+        $this->actingAs($usuario);
+        Storage::fake('local');
+        $disciplina = $usuario->disciplinas()->create(['nm_disciplina' => 'Português']);
+        $envio = route('materiais.create', ['disciplina' => $disciplina->id_disciplina]);
+        $novoAmbiente = route('ambientes.create', ['disciplina' => $disciplina->id_disciplina]);
+
+        $this->get($envio)->assertOk()->assertSee('href="'.e($novoAmbiente).'"', false);
+        $this->get($novoAmbiente)->assertOk()
+            ->assertSee('name="id_disciplina" value="'.$disciplina->id_disciplina.'"', false);
+
+        foreach (['enviar_material' => 'Rascunho', 'salvar' => 'Ambiente finalizado'] as $acao => $nome) {
+            $this->get($novoAmbiente)->assertOk();
+            $resposta = $this->post(route('ambientes.store'), [
+                'nm_ambiente' => $nome,
+                'id_disciplina' => $disciplina->id_disciplina,
+                'acao' => $acao,
+            ]);
+            $idAmbiente = $usuario->ambientesEstudo()->where('nm_ambiente', $nome)->value('id_ambiente');
+            $destino = route('materiais.create', ['ambiente' => $idAmbiente, 'disciplina' => $disciplina->id_disciplina]);
+            $resposta->assertRedirect($destino);
+            $this->get($destino)->assertOk()->assertViewHas('idDisciplinaSelecionada', $disciplina->id_disciplina);
+        }
+    }
+
+    public function test_topic_link_in_environment_details_filters_by_topic_and_environment(): void
+    {
+        $context = $this->createSimuladoContext();
+        $this->actingAs($context['usuario']);
+        $outroAmbiente = $context['usuario']->ambientesEstudo()->create(['nm_ambiente' => 'Outro ambiente']);
+        $simulado = $outroAmbiente->simulados()->create(['nm_simulado' => 'Simulado de outro ambiente', 'qtd_questoes' => 1]);
+        $simulado->questoes()->create([
+            'id_topico' => $context['topico'],
+            'ds_enunciado' => 'Enunciado de outro ambiente',
+            'nu_peso' => 1,
+        ]);
+        $link = route('questoes.index', ['disciplina' => $context['ambiente'], 'topico' => $context['topico']]);
+
+        $this->get(route('ambientes.show', ['id' => $context['ambiente']]))
+            ->assertOk()->assertSee('href="'.e($link).'"', false);
+        $this->get($link)->assertOk()
+            ->assertSee('Enunciado armazenado no banco')
+            ->assertDontSee('Enunciado de outro ambiente');
+    }
+
     public function test_environment_saves_its_topics_and_suggests_them_when_creating_an_exam(): void
     {
         $context = $this->createSimuladoContext();
