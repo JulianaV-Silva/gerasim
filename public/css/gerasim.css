@@ -150,8 +150,14 @@ a{text-decoration:none}
 .form-check-input:checked{background-color:var(--gs-primary);border-color:var(--gs-primary)}
 .form-check-input:focus{box-shadow:0 0 0 4px rgba(108,106,216,.15);border-color:#a9a3ef}
 .gs-input-icon{position:relative}
-.gs-input-icon .ic{position:absolute;left:.9rem;top:50%;transform:translateY(-50%);color:var(--gs-muted)}
+.gs-input-icon>.ic{position:absolute;left:.9rem;top:50%;transform:translateY(-50%);color:var(--gs-muted)}
 .gs-input-icon .form-control{padding-left:2.5rem}
+.gs-password-field .form-control{padding-inline-end:3rem}
+.gs-password-field .form-control.is-invalid{padding-inline-end:4.5rem;background-position:right 3rem center}
+.gs-password-field input::-ms-reveal{display:none}
+.gs-password-toggle{position:absolute;inset-inline-end:.4rem;top:50%;transform:translateY(-50%);display:grid;place-items:center}
+.gs-password-toggle[hidden]{display:none}
+.gs-password-toggle:focus-visible{outline:2px solid var(--gs-primary);outline-offset:1px}
 .gs-section-label{font-family:var(--gs-font-display);font-size:.95rem;font-weight:600;color:var(--gs-ink);margin:0 0 .2rem}
 
 /* seleção de tópicos (checkbox em formato chip) */

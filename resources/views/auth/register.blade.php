@@ -31,9 +31,10 @@ Estude com<br>o que você<br>já tem.
 
   <div class="mb-3">
     <label class="form-label" for="reg-pass">Senha</label>
-    <div class="gs-input-icon">
+    <div class="gs-input-icon gs-password-field">
       <x-icon name="lock" />
-      <input id="reg-pass" name="pwd_senha" type="password" class="form-control @error('pwd_senha') is-invalid @enderror" minlength="8" placeholder="Mínimo de 8 caracteres" required>
+      <input id="reg-pass" name="pwd_senha" type="password" class="form-control @error('pwd_senha') is-invalid @enderror" minlength="8" placeholder="Mínimo de 8 caracteres" autocomplete="new-password" autocapitalize="none" spellcheck="false" required>
+      <x-password-toggle for="reg-pass" />
     </div>
     @error('pwd_senha')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
   </div>

@@ -22,9 +22,10 @@ Bem-vindo<br>de volta.
 
   <div class="mb-2">
     <label class="form-label" for="login-pass">Senha</label>
-    <div class="gs-input-icon">
+    <div class="gs-input-icon gs-password-field">
       <x-icon name="lock" />
-      <input id="login-pass" name="pwd_senha" type="password" class="form-control @error('pwd_senha') is-invalid @enderror" placeholder="Sua senha" required>
+      <input id="login-pass" name="pwd_senha" type="password" class="form-control @error('pwd_senha') is-invalid @enderror" placeholder="Sua senha" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+      <x-password-toggle for="login-pass" />
     </div>
     @error('pwd_senha')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
   </div>

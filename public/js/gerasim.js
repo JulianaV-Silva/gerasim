@@ -10,6 +10,21 @@
   $$('[data-nav-open]').forEach(b => b.addEventListener('click', () => document.body.classList.add('nav-open')));
   $$('[data-nav-close]').forEach(b => b.addEventListener('click', () => document.body.classList.remove('nav-open')));
 
+  /* ---------- Visibilidade da senha ---------- */
+  $$('[data-password-toggle]').forEach(botao => {
+    const campo = document.getElementById(botao.getAttribute('aria-controls'));
+    const icone = $('use', botao);
+    if (!campo || !icone) return;
+
+    botao.hidden = false;
+    botao.addEventListener('click', () => {
+      const mostrar = campo.type === 'password';
+      campo.type = mostrar ? 'text' : 'password';
+      botao.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+      icone.setAttribute('href', mostrar ? '#i-eye-off' : '#i-eye');
+    });
+  });
+
   /* ---------- Filtros em pílula ---------- */
   $$('.gs-pills').forEach(g => g.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
