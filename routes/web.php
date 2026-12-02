@@ -28,7 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/ambientes/{id}/cancelar', [AmbienteController::class, 'cancelarRascunho'])->name('ambientes.cancelar');
     Route::delete('/ambientes/{id}', [AmbienteController::class, 'destroy'])->name('ambientes.destroy');
 
-    Route::view('/disciplinas', 'disciplinas.index')->name('disciplinas.index');
+    Route::get('/disciplinas', [MaterialController::class, 'index'])->name('disciplinas.index');
     Route::view('/disciplinas/criar', 'disciplinas.create')->name('disciplinas.create');
 
     Route::get('/materiais/enviar', [MaterialController::class, 'create'])->name('materiais.create');

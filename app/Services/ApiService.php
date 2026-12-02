@@ -21,7 +21,7 @@ class ApiService {
     }
 
     private function enviarRequisicao(string|array $caminhosArquivos, string $prompt, array $responseSchema): array {
-    set_time_limit(300); // Impede o Apache/XAMPP de cortar o script aos 30 segundos
+    set_time_limit(0); // Evita corte do PHP durante tentativas entre modelos // Impede o Apache/XAMPP de cortar o script aos 30 segundos
 
     if (empty($this->apiKey)) {
         throw new Exception("Chave GEMINI_API_KEY não configurada no arquivo .env.");
@@ -67,9 +67,14 @@ class ApiService {
     ];
     
 
+        $payloadJson = json_encode($payload);
+        if ($payloadJson === false) {
+            throw new Exception('Não foi possível preparar os arquivos para envio à IA: ' . json_last_error_msg());
+        }
+
         $ultimoErro = '';
 
-        // Tenta cada modelo da lista caso ocorra sobrecarga (HTTP 503) ou limite temporário (HTTP 429)
+        // Tenta cada modelo da lista caso ocorra sobrecarga (HTTP 503), cota (429), 404 ou timeout de conexão
         foreach ($this->modelos as $modeloAtual) {
             $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modeloAtual}:generateContent?key={$this->apiKey}";
 
@@ -78,17 +83,27 @@ class ApiService {
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-                CURLOPT_POSTFIELDS => json_encode($payload),
-                CURLOPT_TIMEOUT => 180
+                CURLOPT_POSTFIELDS => $payloadJson,
+                CURLOPT_CONNECTTIMEOUT => 20,
+                CURLOPT_TIMEOUT => 120,
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             ]);
 
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $curlError = curl_error($ch);
+            $curlErrno = curl_errno($ch);
             curl_close($ch);
 
             if ($response === false) {
-                throw new Exception("Falha de conexão com a API: " . $curlError);
+                $ultimoErro = "Falha de conexão com a API ({$modeloAtual}): {$curlError}";
+                Log::warning('Erro cURL na API Gemini', [
+                    'modelo' => $modeloAtual,
+                    'errno' => $curlErrno,
+                    'erro' => $curlError,
+                ]);
+                sleep(1);
+                continue;
             }
 
             $dadosApi = json_decode($response, true);

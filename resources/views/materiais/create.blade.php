@@ -81,63 +81,6 @@
     </div>
   </div>
 </div>
-<script>
-  const inputArquivo = document.getElementById('up-file');
-  const dropArea = document.getElementById('up-drop');
-  const listaArquivos = document.getElementById('up-file-list');
-  const tituloUpload = document.getElementById('up-title');
-
-  function atualizarListaArquivos(files) {
-    listaArquivos.innerHTML = '';
-
-    if (!files || files.length === 0) {
-      tituloUpload.textContent = 'Arraste seus arquivos ou clique para escolher';
-      return;
-    }
-
-    tituloUpload.textContent = files.length === 1
-      ? '1 arquivo selecionado:'
-      : `${files.length} arquivos selecionados:`;
-
-    Array.from(files).forEach((file) => {
-      const tamanhoMB = (file.size / (1024 * 1024)).toFixed(2);
-      const item = document.createElement('div');
-      item.className = 'px-3 py-2 rounded bg-light border d-flex justify-content-between align-items-center small';
-      item.innerHTML = `<span class="text-dark fw-medium text-truncate" style="max-width: 75%;">${file.name}</span><span class="text-muted-gs">${tamanhoMB} MB</span>`;
-      listaArquivos.appendChild(item);
-    });
-  }
-
-  // Quando escolhe clicando na caixa
-  inputArquivo.addEventListener('change', (e) => {
-    atualizarListaArquivos(e.target.files);
-  });
-
-  // Suporte visual e funcional para arrastar e soltar (Drag & Drop)
-  ['dragenter', 'dragover'].forEach((evento) => {
-    dropArea.addEventListener(evento, (e) => {
-      e.preventDefault();
-      dropArea.style.borderColor = '#635bff';
-      dropArea.style.backgroundColor = '#f8f7ff';
-    });
-  });
-
-  ['dragleave', 'drop'].forEach((evento) => {
-    dropArea.addEventListener(evento, (e) => {
-      e.preventDefault();
-      dropArea.style.borderColor = '';
-      dropArea.style.backgroundColor = '';
-    });
-  });
-
-  dropArea.addEventListener('drop', (e) => {
-    if (e.dataTransfer.files.length > 0) {
-      inputArquivo.files = e.dataTransfer.files;
-      atualizarListaArquivos(e.dataTransfer.files);
-    }
-  });
-</script>
-
 {{-- Overlay de carregamento enquanto a IA extrai os tópicos dos materiais --}}
 <div id="upload-loading-overlay" class="d-none position-fixed top-0 start-0 w-100 h-100 align-items-center justify-content-center"
      style="background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 9999;">
@@ -154,15 +97,102 @@
 
 <script>
   document.addEventListener('DOMContentLoaded', () => {
-    const formUpload = document.querySelector('form[action*="materiais"]');
+    const inputArquivo = document.getElementById('up-file');
+    const dropArea = document.getElementById('up-drop');
+    const listaArquivos = document.getElementById('up-file-list');
+    const tituloUpload = document.getElementById('up-title');
+    const formUpload = inputArquivo?.closest('form');
     const overlayUpload = document.getElementById('upload-loading-overlay');
     const titleUpload = document.getElementById('upload-loading-title');
     const descUpload = document.getElementById('upload-loading-desc');
 
-    if (formUpload && overlayUpload) {
-      formUpload.addEventListener('submit', () => {
-        const qtdArquivos = document.getElementById('up-file')?.files?.length || 1;
+    const LIMITE_POR_ARQUIVO = 20 * 1024 * 1024; // 20 MB por arquivo
 
+    function atualizarListaArquivos(files) {
+      listaArquivos.innerHTML = '';
+
+      if (!files || files.length === 0) {
+        tituloUpload.textContent = 'Arraste seus arquivos ou clique para escolher';
+        return;
+      }
+
+      tituloUpload.textContent = files.length === 1
+        ? '1 arquivo selecionado:'
+        : `${files.length} arquivos selecionados:`;
+
+      Array.from(files).forEach((file) => {
+        const tamanhoMB = (file.size / (1024 * 1024)).toFixed(2);
+        const item = document.createElement('div');
+        item.className = 'px-3 py-2 rounded bg-light border d-flex justify-content-between align-items-center small';
+
+        const nomeSpan = document.createElement('span');
+        nomeSpan.className = 'text-dark fw-medium text-truncate';
+        nomeSpan.style.maxWidth = '75%';
+        nomeSpan.textContent = file.name;
+
+        const tamSpan = document.createElement('span');
+        tamSpan.className = 'text-muted-gs';
+        tamSpan.textContent = `${tamanhoMB} MB`;
+
+        item.append(nomeSpan, tamSpan);
+        listaArquivos.appendChild(item);
+      });
+    }
+
+    function validarCadaArquivo(files) {
+      const arquivos = Array.from(files || []);
+
+      for (const arquivo of arquivos) {
+        if (arquivo.size > LIMITE_POR_ARQUIVO) {
+          alert(`O arquivo "${arquivo.name}" ultrapassa o limite máximo de 20 MB por arquivo.`);
+          inputArquivo.value = '';
+          atualizarListaArquivos(null);
+          return false;
+        }
+      }
+
+      return arquivos.length > 0;
+    }
+
+    inputArquivo.addEventListener('change', (e) => {
+      if (validarCadaArquivo(e.target.files)) {
+        atualizarListaArquivos(e.target.files);
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach((evento) => {
+      dropArea.addEventListener(evento, (e) => {
+        e.preventDefault();
+        dropArea.style.borderColor = '#635bff';
+        dropArea.style.backgroundColor = '#f8f7ff';
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evento) => {
+      dropArea.addEventListener(evento, (e) => {
+        e.preventDefault();
+        dropArea.style.borderColor = '';
+        dropArea.style.backgroundColor = '';
+      });
+    });
+
+    dropArea.addEventListener('drop', (e) => {
+      if (e.dataTransfer.files.length > 0) {
+        if (validarCadaArquivo(e.dataTransfer.files)) {
+          inputArquivo.files = e.dataTransfer.files;
+          atualizarListaArquivos(e.dataTransfer.files);
+        }
+      }
+    });
+
+    if (formUpload && overlayUpload) {
+      formUpload.addEventListener('submit', (e) => {
+        if (!validarCadaArquivo(inputArquivo.files)) {
+          e.preventDefault();
+          return;
+        }
+
+        const qtdArquivos = inputArquivo.files.length;
         if (qtdArquivos > 1) {
           titleUpload.textContent = `Analisando ${qtdArquivos} materiais com IA...`;
           descUpload.textContent = 'A IA está lendo cada arquivo enviado para sugerir os tópicos. Isso pode levar alguns segundos.';
@@ -181,3 +211,4 @@
   });
 </script>
 @endsection
+  

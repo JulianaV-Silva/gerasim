@@ -97,7 +97,11 @@ class MaterialController extends Controller
                 session(["topicos_sugeridos_{$idMaterial}" => $topicosDoArquivo]);
                 $topicosAgrupados = array_merge($topicosAgrupados, $topicosDoArquivo);
             } catch (Exception $e) {
-                return back()->with('erro', "Falha ao processar o arquivo {$nomeMaterial}: " . $e->getMessage());
+                $mensagem = preg_match('/timed out|timeout|curl error 28|tempo limite/i', $e->getMessage())
+                    ? "Tempo demais para responder ao analisar \"{$nomeMaterial}\", possivelmente pelo tamanho ou complexidade do arquivo. Tente enviar arquivos menores ou divididos em partes."
+                    : "Falha ao processar o arquivo {$nomeMaterial}: " . $e->getMessage();
+
+                return back()->with('erro', $mensagem);
             }
         }
 
@@ -180,14 +184,18 @@ class MaterialController extends Controller
                 caminhoArquivo: $caminhosArquivos,
                 idsMateriaisLote: $idsLote
             );
-        } catch (Exception $e) {
+        }  catch (Exception $e) {
             if (DB::table('tb_material')->where('id_material', $id)->value('fl_processamento')) {
                 session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
             }
 
+            $mensagem = preg_match('/timed out|timeout|curl error 28|tempo limite/i', $e->getMessage())
+                ? 'Tempo demais para gerar as questões, possivelmente por conta do tamanho dos arquivos enviados. Tente com menos arquivos ou documentos menores.'
+                : $e->getMessage();
+
             return redirect()
                 ->route('materiais.create', ['ambiente' => $material->id_ambiente])
-                ->with('erro', $e->getMessage());
+                ->with('erro', $mensagem);
         }
 
         session()->forget(["lote_ids_{$id}", "topicos_sugeridos_{$id}", "lote_nomes_{$id}"]);
@@ -208,5 +216,29 @@ class MaterialController extends Controller
         return redirect()
             ->route('ambientes.index')
             ->with('sucesso', 'Tópicos salvos com sucesso no banco!');
+    }
+    
+    public function index()
+    {
+        $ambientes = DB::table('tb_ambiente_estudo')
+            ->where('id_usuario', auth()->id())
+            ->orderByDesc('id_ambiente')
+            ->get()
+            ->map(function ($amb) {
+                $amb->materiais = DB::table('tb_material')
+                    ->where('id_ambiente', $amb->id_ambiente)
+                    ->orderByDesc('id_material')
+                    ->get();
+
+                $amb->qtd_simulados = DB::table('tb_simulado')
+                    ->where('id_ambiente', $amb->id_ambiente)
+                    ->count();
+
+                return $amb;
+            });
+
+        $icones = json_decode(Storage::disk('local')->get('icones_ambientes.json') ?? '{}', true);
+
+        return view('disciplinas.index', compact('ambientes', 'icones'));
     }
 }
